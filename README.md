@@ -42,7 +42,7 @@ on Jira. `make` on its own lists every target.
 | `PORTICO_SLACK_DENY_CHANNELS` | Optional. Channel ids the bot must never write to, comma-separated. |
 | `PORTICO_SLACK_ALLOW_TOP_LEVEL_POSTS` | Optional, exactly `true` or `false` (default `false`; any other value, even blank, fails startup). `true` lets `reply` start new top-level posts in internal channels; otherwise channels are thread-only. |
 | `PORTICO_SLACK_MAX_POSTS_PER_HOUR` | Optional. Posts per portico user per rolling hour, default `20`. Kept in memory, so it is **per instance**. |
-| `PORTICO_UPSTREAM_GOOGLE_DRIVE_CLIENT_ID` / `_SECRET` | Google Cloud Console → Credentials → OAuth client ID (Web application). Redirect URI: `http://localhost:8080/connect/google-drive/callback`. Enable the Drive, **Sheets**, **Slides** and Docs APIs, and keep the consent screen **Internal** (the `drive` scope is restricted) — Sheets and Slides are separate services, and without them a spreadsheet or deck stays unreadable no matter what Drive grants. |
+| `PORTICO_UPSTREAM_GOOGLE_DRIVE_CLIENT_ID` / `_SECRET` | Google Cloud Console → Credentials → OAuth client ID (Web application). Redirect URI: `http://localhost:8080/connect/google-drive/callback`. Enable the Drive, **Sheets**, **Slides**, Docs and **Calendar** APIs, and keep the consent screen **Internal** (the `drive` scope is restricted) — Sheets and Slides are separate services, and without them a spreadsheet or deck stays unreadable no matter what Drive grants. |
 
 `make setup` generates `PORTICO_ENCRYPTION_KEY` and `PORTICO_SESSION_SECRET` for you.
 GitHub follows the same `PORTICO_UPSTREAM_<ID>_*` pattern and simply shows as
@@ -57,6 +57,7 @@ GitHub follows the same `PORTICO_UPSTREAM_<ID>_*` pattern and simply shows as
 | `gdocs__` | builtin, over the Docs + Drive REST APIs | `create_document`, `get_document`, `list_documents`, `append_text`, `insert_text`, `replace_text`, `update_document` (raw batchUpdate) |
 | `gsheets__` | builtin, over the Sheets REST API | `create_spreadsheet`, `update_values`, `append_values`, `delete_values` (clear), `create_sheet`, `delete_sheet`, `update_spreadsheet` (raw batchUpdate: formatting, charts…) |
 | `gslides__` | builtin, over the Slides REST API | `create_presentation`, `create_slide`, `replace_text`, `delete_slide`, `update_presentation` (raw batchUpdate) |
+| `gcal__` | builtin, over the Calendar REST API | `list_calendars`, `list_events`, `get_event`, `find_free_busy`, `create_event`, `update_event`, `delete_event`, `create_calendar`; invites are emailed only with `notify: true` |
 | `slack__` | builtin, over the Slack Web API, **as a bot**, send-only | `reply`, `react` — every write passes the [Slack guardrails](#slack-guardrails) first |
 | `github__` | proxied to GitHub's hosted MCP | whatever that server advertises — **unconfigured by default, so no tools appear** |
 
