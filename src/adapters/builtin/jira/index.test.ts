@@ -10,6 +10,8 @@ function http(routes: Record<string, unknown>, calls: any[] = []): RestClient {
     post: async (url, body) => { calls.push(["POST", url, body]); return { status: 200, ok: true, body: find(url) ?? { key: "OK-1" } }; },
     // Jira answers a successful PUT /issue/{key} with 204 and an empty body.
     put: async (url, body) => { calls.push(["PUT", url, body]); return { status: 204, ok: true, body: null }; },
+    patch: async (url, b, init) => { calls.push(["PATCH", url, b, init]); return { status: 200, ok: true, body: null }; },
+    delete: async (url, init) => { calls.push(["DELETE", url, init]); return { status: 204, ok: true, body: null }; },
   };
 }
 const tool = (name: string) => jiraProvider.tools.find((t) => t.def.name === name)!;
@@ -19,7 +21,8 @@ describe("jiraProvider", () => {
     expect(jiraProvider.id).toBe("atlassian");
     expect(jiraProvider.toolPrefix).toBe("jira");
     expect(jiraProvider.tools.map((t) => t.def.name).sort())
-      .toEqual(["add_comment", "create_issue", "edit_issue", "get_issue", "list_projects", "search"]);
+      .toEqual(["add_comment", "create_attachment", "create_issue", "edit_issue", "get_attachment", "get_issue",
+        "list_attachments", "list_projects", "search"]);
   });
 
   it("search resolves cloudId then POSTs /search/jql with the JQL", async () => {

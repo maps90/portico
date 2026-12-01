@@ -26,6 +26,8 @@ function http(routes: Record<string, unknown> = {}, calls: any[] = []): RestClie
     get: async (url, init) => { calls.push(["GET", url, init]); return { status: 200, ok: true, body: find(url) ?? null }; },
     post: async (url, body, init) => { calls.push(["POST", url, body, init]); return { status: 200, ok: true, body: find(url) ?? null }; },
     put: async (url, body) => { calls.push(["PUT", url, body]); return { status: 200, ok: true, body: null }; },
+    patch: async (url, b, init) => { calls.push(["PATCH", url, b, init]); return { status: 200, ok: true, body: null }; },
+    delete: async (url, init) => { calls.push(["DELETE", url, init]); return { status: 204, ok: true, body: null }; },
   };
 }
 

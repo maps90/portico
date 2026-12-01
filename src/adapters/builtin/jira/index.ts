@@ -1,5 +1,7 @@
 import type { CallToolResult, Tool } from "@modelcontextprotocol/sdk/types.js";
 import type { BuiltinCtx, BuiltinProvider, BuiltinTool } from "../../../ports/builtin.js";
+import { randomUUID } from "node:crypto";
+import { decodeBase64 } from "../google-common.js";
 
 const ok = (v: unknown): CallToolResult => ({
   content: [{ type: "text", text: typeof v === "string" ? v : JSON.stringify(v, null, 2) }],
@@ -171,6 +173,69 @@ export const jiraProvider: BuiltinProvider = {
             startAt: typeof a.startAt === "number" ? a.startAt : 0,
             maxResults: typeof a.maxResults === "number" ? a.maxResults : 50,
           },
+        });
+        return res.ok ? ok(res.body) : fail(res.body);
+      }),
+    define(
+      { name: "list_attachments", description:
+          "List an issue's attachments: id, filename, mimeType, size, author, created.",
+        inputSchema: { type: "object", properties: { issueKey: { type: "string" } }, required: ["issueKey"] } },
+      async (ctx, base, a) => {
+        const res = await ctx.http.get(`${base}/issue/${encodeURIComponent(str(a.issueKey))}`, {
+          query: { fields: "attachment" },
+        });
+        if (!res.ok) return fail(res.body);
+        const list = ((res.body as any)?.fields?.attachment ?? []) as any[];
+        return ok(list.map((x) => ({
+          id: x.id, filename: x.filename, mimeType: x.mimeType, size: x.size,
+          author: x.author?.displayName, created: x.created,
+        })));
+      }),
+    define(
+      { name: "get_attachment", description:
+          "Download an attachment by id (from list_attachments), base64-encoded. Decode it to a " +
+          "file (e.g. base64 -d > name) before opening. Refuses files over 5 MB.",
+        inputSchema: { type: "object", properties: { attachmentId: { type: "string" } }, required: ["attachmentId"] } },
+      async (ctx, base, a) => {
+        const id = encodeURIComponent(str(a.attachmentId));
+        const meta = await ctx.http.get(`${base}/attachment/${id}`);
+        if (!meta.ok) return fail(meta.body);
+        const size = Number((meta.body as any)?.size ?? 0);
+        if (size > 5 * 1024 * 1024) return fail(`attachment is ${size} bytes; the cap is 5 MB`);
+        const res = await ctx.http.get(`${base}/attachment/content/${id}`, { binary: true, headers: { Accept: "*/*" } });
+        if (!res.ok) return fail(res.body);
+        return ok({ filename: (meta.body as any)?.filename, mimeType: (meta.body as any)?.mimeType, size, contentBase64: res.body });
+      }),
+    define(
+      { name: "create_attachment", description:
+          "Attach a file to a Jira issue. Pass content for text or contentBase64 for binary " +
+          "(under ~5 MB, e.g. from base64 -i file).",
+        inputSchema: { type: "object", properties: {
+          issueKey: { type: "string" }, filename: { type: "string" },
+          content: { type: "string" }, contentBase64: { type: "string" },
+          mimeType: { type: "string", description: "default application/octet-stream" },
+        }, required: ["issueKey", "filename"] } },
+      async (ctx, base, a) => {
+        let bytes: Uint8Array;
+        if (a.contentBase64 !== undefined) {
+          const d = decodeBase64(a.contentBase64);
+          if (typeof d === "string") return fail(d);
+          bytes = d;
+        } else if (typeof a.content === "string") bytes = Buffer.from(a.content, "utf8");
+        else return fail("pass content (text) or contentBase64 (binary)");
+        const boundary = `portico_${randomUUID().replace(/-/g, "")}`;
+        // A filename is user-chosen; quotes or newlines in it would break the part header.
+        const filename = str(a.filename).replace(/["\r\n]/g, "_");
+        const body = Buffer.concat([
+          Buffer.from(`--${boundary}\r\nContent-Disposition: form-data; name="file"; filename="${filename}"\r\n` +
+            `Content-Type: ${str(a.mimeType, "application/octet-stream")}\r\n\r\n`, "utf8"),
+          Buffer.from(bytes),
+          Buffer.from(`\r\n--${boundary}--\r\n`, "utf8"),
+        ]);
+        const res = await ctx.http.post(`${base}/issue/${encodeURIComponent(str(a.issueKey))}/attachments`, body, {
+          raw: true,
+          // Jira refuses attachment uploads without this XSRF opt-out header.
+          headers: { "Content-Type": `multipart/form-data; boundary=${boundary}`, "X-Atlassian-Token": "no-check" },
         });
         return res.ok ? ok(res.body) : fail(res.body);
       }),

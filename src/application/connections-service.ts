@@ -63,7 +63,9 @@ export class ConnectionsService {
       // Withholding the URL once state is "connected" leaves missingScopes visible
       // and nothing to do about it. Only "unavailable" has nowhere to send anyone.
       const actionable = state !== "unavailable";
-      const granted = conn?.scopes ?? [];
+      // Grants stored before the token parser split on commas hold GitHub's
+      // "read:org,repo" as ONE entry, which made every scope read as missing.
+      const granted = (conn?.scopes ?? []).flatMap((s) => s.split(/[\s,]+/)).filter(Boolean);
       const missing = entry.oauth.scopes.filter((s) => !granted.includes(s));
       return {
         id: entry.id,
