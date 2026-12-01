@@ -7,6 +7,8 @@ function http(body: unknown, calls: any[] = []): RestClient {
     get: async (url, init) => { calls.push(["GET", url, init]); return { status: 200, ok: true, body }; },
     post: async (url, b) => { calls.push(["POST", url, b]); return { status: 200, ok: true, body }; },
     put: async (url, b) => { calls.push(["PUT", url, b]); return { status: 200, ok: true, body }; },
+    patch: async (url, b, init) => { calls.push(["PATCH", url, b, init]); return { status: 200, ok: true, body: null }; },
+    delete: async (url, init) => { calls.push(["DELETE", url, init]); return { status: 204, ok: true, body: null }; },
   };
 }
 const tool = (name: string) => googleDocsProvider.tools.find((t) => t.def.name === name)!;
@@ -16,7 +18,8 @@ describe("googleDocsProvider", () => {
     expect(googleDocsProvider.id).toBe("google-drive");
     expect(googleDocsProvider.toolPrefix).toBe("gdocs");
     expect(googleDocsProvider.tools.map((t) => t.def.name).sort())
-      .toEqual(["append_text", "create_document", "get_document", "list_documents"]);
+      .toEqual(["append_text", "create_document", "get_document", "insert_text", "list_documents",
+        "replace_text", "update_document"]);
   });
 
   it("create_document posts a title to the Docs API", async () => {
@@ -98,6 +101,8 @@ describe("googleDocsProvider", () => {
       get: async () => ({ status: 404, ok: false, body: { error: { message: "File not found: d9." } } }),
       post: async () => ({ status: 200, ok: true, body: null }),
       put: async () => ({ status: 200, ok: true, body: null }),
+      patch: async () => ({ status: 204, ok: true, body: null }),
+      delete: async () => ({ status: 204, ok: true, body: null }),
     };
     const res = await tool("get_document").handle({ http: c }, { documentId: "d9" });
     expect(res.isError).toBe(true);

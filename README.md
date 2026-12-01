@@ -42,7 +42,7 @@ on Jira. `make` on its own lists every target.
 | `PORTICO_SLACK_DENY_CHANNELS` | Optional. Channel ids the bot must never write to, comma-separated. |
 | `PORTICO_SLACK_ALLOW_TOP_LEVEL_POSTS` | Optional, exactly `true` or `false` (default `false`; any other value, even blank, fails startup). `true` lets `reply` start new top-level posts in internal channels; otherwise channels are thread-only. |
 | `PORTICO_SLACK_MAX_POSTS_PER_HOUR` | Optional. Posts per portico user per rolling hour, default `20`. Kept in memory, so it is **per instance**. |
-| `PORTICO_UPSTREAM_GOOGLE_DRIVE_CLIENT_ID` / `_SECRET` | Google Cloud Console → Credentials → OAuth client ID (Web application). Redirect URI: `http://localhost:8080/connect/google-drive/callback`. Enable the Drive, **Sheets**, **Slides** and Docs APIs — Sheets and Slides are separate services, and without them a spreadsheet or deck stays unreadable no matter what Drive grants. |
+| `PORTICO_UPSTREAM_GOOGLE_DRIVE_CLIENT_ID` / `_SECRET` | Google Cloud Console → Credentials → OAuth client ID (Web application). Redirect URI: `http://localhost:8080/connect/google-drive/callback`. Enable the Drive, **Sheets**, **Slides** and Docs APIs, and keep the consent screen **Internal** (the `drive` scope is restricted) — Sheets and Slides are separate services, and without them a spreadsheet or deck stays unreadable no matter what Drive grants. |
 
 `make setup` generates `PORTICO_ENCRYPTION_KEY` and `PORTICO_SESSION_SECRET` for you.
 GitHub follows the same `PORTICO_UPSTREAM_<ID>_*` pattern and simply shows as
@@ -53,13 +53,15 @@ GitHub follows the same `PORTICO_UPSTREAM_<ID>_*` pattern and simply shows as
 | Prefix | Served by | Tools |
 |---|---|---|
 | `jira__` | builtin, over Jira Cloud REST | `search`, `get_issue`, `create_issue`, `edit_issue`, `add_comment`, `list_projects` |
-| `gdocs__` | builtin, over the Docs + Drive REST APIs | `create_document`, `get_document`, `append_text`, `list_documents` |
-| `gdrive__` | builtin, over the Drive + Sheets + Slides REST APIs | `search_files`, `get_file`, `export_file`, `list_sheets`, `read_sheet`, `read_presentation` |
+| `gdrive__` | builtin, over the Drive + Sheets + Slides REST APIs | reads: `search_files`, `get_file`, `export_file`, `download_file`, `list_sheets`, `read_sheet`, `read_presentation`, `list_permissions`; writes: `create_file` (upload text, optionally converting HTML→Doc / CSV→Sheet), `create_folder`, `create_copy`, `update_file` (rename/move), `update_file_content`, `delete_file` (trash), `create_permission` / `delete_permission` (share/unshare) |
+| `gdocs__` | builtin, over the Docs + Drive REST APIs | `create_document`, `get_document`, `list_documents`, `append_text`, `insert_text`, `replace_text`, `update_document` (raw batchUpdate) |
+| `gsheets__` | builtin, over the Sheets REST API | `create_spreadsheet`, `update_values`, `append_values`, `delete_values` (clear), `create_sheet`, `delete_sheet`, `update_spreadsheet` (raw batchUpdate: formatting, charts…) |
+| `gslides__` | builtin, over the Slides REST API | `create_presentation`, `create_slide`, `replace_text`, `delete_slide`, `update_presentation` (raw batchUpdate) |
 | `slack__` | builtin, over the Slack Web API, **as a bot**, send-only | `reply`, `react` — every write passes the [Slack guardrails](#slack-guardrails) first |
 | `github__` | proxied to GitHub's hosted MCP | whatever that server advertises — **unconfigured by default, so no tools appear** |
 
 Every builtin provider reuses a connection you already made: `jira__*` rides the
-`atlassian` grant and `gdrive__*`/`gdocs__*` share the single `google-drive` grant,
+`atlassian` grant and `gdrive__*`/`gdocs__*`/`gsheets__*`/`gslides__*` share the single `google-drive` grant,
 so none of them needs separate setup. A provider is a tool prefix, not a second
 login — adding a Google API means new scopes, not new credentials.
 
@@ -70,9 +72,13 @@ Two limits worth knowing before you hit them:
   claims them today and the hosted Atlassian MCP is not proxied (see the note in
   `adapters/registry/default-registry.ts` for why — it authenticates, lists all 40
   tools, then refuses every call).
-- **`gdrive__*` is read-only, and `gdocs__*` is the only way to write.** The Drive,
-  Sheets and Slides scopes are all `.readonly`; the one write grant (`documents`)
-  reaches Docs alone. Nothing here can delete a file or edit a spreadsheet.
+- **Google is full read/write.** The `google-drive` connection carries `drive`,
+  `documents`, `spreadsheets` and `presentations`, so an agent can edit, move and share
+  anything the connected user can. `delete_file` only trashes (recoverable for 30 days).
+  Every write tool's name carries a mutation verb (`create`/`update`/`append`/`insert`/
+  `replace`/`delete`), which is what jean's approval gate keys on. `drive` is a restricted
+  scope: fine for an **Internal** consent screen, needs Google verification otherwise.
+  After a scope change, each user must click **Connect** on Google again to re-consent.
 
 ## Slack guardrails
 

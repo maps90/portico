@@ -5,8 +5,10 @@ import type { RestClient } from "../../../ports/builtin.js";
 function http(body: unknown, calls: any[] = []): RestClient {
   return {
     get: async (url, init) => { calls.push(["GET", url, init]); return { status: 200, ok: true, body }; },
-    post: async (url, b) => { calls.push(["POST", url, b]); return { status: 200, ok: true, body }; },
+    post: async (url, b, init) => { calls.push(["POST", url, b, init]); return { status: 200, ok: true, body }; },
     put: async (url, b) => { calls.push(["PUT", url, b]); return { status: 200, ok: true, body }; },
+    patch: async (url, b, init) => { calls.push(["PATCH", url, b, init]); return { status: 200, ok: true, body: null }; },
+    delete: async (url, init) => { calls.push(["DELETE", url, init]); return { status: 204, ok: true, body: null }; },
   };
 }
 const tool = (name: string) => googleDriveProvider.tools.find((t) => t.def.name === name)!;
@@ -18,7 +20,10 @@ describe("googleDriveProvider", () => {
     expect(googleDriveProvider.id).toBe("google-drive");
     expect(googleDriveProvider.toolPrefix).toBe("gdrive");
     expect(googleDriveProvider.tools.map((t) => t.def.name).sort()).toEqual([
-      "export_file", "get_file", "list_sheets", "read_presentation", "read_sheet", "search_files",
+      "create_copy", "create_file", "create_folder", "create_permission", "delete_file",
+      "delete_permission", "download_file", "export_file", "get_file", "list_permissions",
+      "list_sheets", "read_presentation", "read_sheet", "search_files", "update_file",
+      "update_file_content",
     ]);
   });
 
@@ -138,8 +143,37 @@ describe("googleDriveProvider", () => {
       get: async () => ({ status: 403, ok: false, body: { error: "insufficient scope" } }),
       post: async () => ({ status: 403, ok: false, body: {} }),
       put: async () => ({ status: 403, ok: false, body: {} }),
+      patch: async () => ({ status: 403, ok: false, body: null }),
+      delete: async () => ({ status: 403, ok: false, body: null }),
     };
     const res = await tool("read_sheet").handle({ http: failing }, { spreadsheetId: "s1", range: "A1" });
+    expect(res.isError).toBe(true);
+  });
+
+  it("create_file uploads multipart and converts to a native type", async () => {
+    const calls: any[] = [];
+    await tool("create_file").handle({ http: http({ id: "f1" }, calls) },
+      { name: "Report", content: "<h1>Hi</h1>", mimeType: "text/html", convertTo: "document" });
+    const [method, url, body, init] = calls[0];
+    expect(method).toBe("POST");
+    expect(url).toBe("https://www.googleapis.com/upload/drive/v3/files");
+    expect(init.raw).toBe(true);
+    expect(init.query.uploadType).toBe("multipart");
+    expect(init.headers["Content-Type"]).toMatch(/^multipart\/related; boundary=/);
+    expect(body).toContain('"mimeType":"application/vnd.google-apps.document"');
+    expect(body).toContain("Content-Type: text/html");
+    expect(body).toContain("<h1>Hi</h1>");
+  });
+
+  it("delete_file trashes instead of deleting permanently", async () => {
+    const calls: any[] = [];
+    await tool("delete_file").handle({ http: http({}, calls) }, { fileId: "f1" });
+    expect(calls[0][0]).toBe("PATCH");
+    expect(calls[0][2]).toEqual({ trashed: true });
+  });
+
+  it("create_permission refuses a user share without an email", async () => {
+    const res = await tool("create_permission").handle({ http: http({}) }, { fileId: "f1", type: "user", role: "reader" });
     expect(res.isError).toBe(true);
   });
 });

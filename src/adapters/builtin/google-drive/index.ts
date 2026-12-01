@@ -1,5 +1,6 @@
 import type { CallToolResult, Tool } from "@modelcontextprotocol/sdk/types.js";
 import type { BuiltinCtx, BuiltinProvider, BuiltinTool } from "../../../ports/builtin.js";
+import { DRIVE_UPLOAD, GOOGLE_TYPES, multipart } from "../google-common.js";
 
 const ok = (v: unknown): CallToolResult => ({
   content: [{ type: "text", text: typeof v === "string" ? v : JSON.stringify(v, null, 2) }],
@@ -71,11 +72,12 @@ const presentationText = (deck: unknown): string => {
 };
 
 /**
- * Read-only Drive, Sheets and Slides on the `google-drive` connection, shared with
+ * Drive (read and write), plus Sheets and Slides reads, on the `google-drive` connection, shared with
  * googleDocsProvider — one Google OAuth client, one consent, one stored token.
  * A provider binds to a connection id, not to an upstream of its own (jiraProvider
  * does the same on `atlassian`), so the split here is only the tool prefix:
- * `gdrive__*` reads, `gdocs__*` writes documents.
+ * `gdrive__*` is Drive itself plus Sheets/Slides reads; `gdocs__*`, `gsheets__*` and
+ * `gslides__*` edit each file type.
  *
  * Sharing the connection is the point: both providers call Google with the same
  * user's token, and list_documents was already a Drive API call. A second
@@ -116,7 +118,10 @@ export const googleDriveProvider: BuiltinProvider = {
             // mimeType is load-bearing for the caller, not decoration: it is the only
             // way to tell a native Sheet (exportable) from an uploaded .xlsx (not
             // exportable, must be downloaded), which decides which tool comes next.
-            fields: "nextPageToken,files(id,name,mimeType,modifiedTime,owners(emailAddress))",
+            fields: "nextPageToken,files(id,name,mimeType,modifiedTime,webViewLink,owners(emailAddress))",
+            // Shared drives are invisible to a files.list without these two.
+            supportsAllDrives: "true",
+            includeItemsFromAllDrives: "true",
             // Omitted rather than sent empty: Drive rejects a blank cursor.
             ...(token ? { pageToken: token } : {}),
           },
@@ -128,7 +133,7 @@ export const googleDriveProvider: BuiltinProvider = {
         type: "object", properties: { fileId: { type: "string" } }, required: ["fileId"] } },
       async (ctx, a) => {
         const res = await ctx.http.get(`${DRIVE}/${encodeURIComponent(str(a.fileId))}`, {
-          query: { fields: "id,name,mimeType,modifiedTime,size,owners(emailAddress)" },
+          query: { fields: "id,name,mimeType,modifiedTime,size,webViewLink,parents,owners(emailAddress)", supportsAllDrives: "true" },
         });
         return res.ok ? ok(res.body) : fail(res.body);
       }),
@@ -187,6 +192,159 @@ export const googleDriveProvider: BuiltinProvider = {
         const res = await ctx.http.get(`${SLIDES}/${encodeURIComponent(str(a.presentationId))}`);
         if (!res.ok) return fail(res.body);
         return ok(str(a.format) === "json" ? res.body : presentationText(res.body));
+      }),
+    t({ name: "download_file", description:
+        "Download an uploaded (non-Google) text file's content: .csv, .txt, .md, .json, .html. " +
+        "Native Docs/Sheets/Slides need export_file instead; binary files are not supported.",
+        inputSchema: { type: "object", properties: { fileId: { type: "string" } }, required: ["fileId"] } },
+      async (ctx, a) => {
+        const res = await ctx.http.get(`${DRIVE}/${encodeURIComponent(str(a.fileId))}`, {
+          query: { alt: "media", supportsAllDrives: "true" }, headers: { Accept: "*/*" },
+        });
+        return res.ok ? ok(res.body) : fail(res.body);
+      }),
+
+    t({ name: "create_folder", description: "Create a Drive folder, optionally inside another folder.",
+        inputSchema: { type: "object", properties: {
+          name: { type: "string" }, parentId: { type: "string", description: "default My Drive root" },
+        }, required: ["name"] } },
+      async (ctx, a) => {
+        const res = await ctx.http.post(DRIVE, {
+          name: str(a.name), mimeType: GOOGLE_TYPES.folder,
+          ...(str(a.parentId) ? { parents: [str(a.parentId)] } : {}),
+        }, { query: { fields: "id,name,mimeType,webViewLink,parents", supportsAllDrives: "true" } });
+        return res.ok ? ok(res.body) : fail(res.body);
+      }),
+
+    t({ name: "create_file", description:
+        "Upload a text file to Drive, optionally converting it to a native Google file. " +
+        "This is the way to create a FORMATTED document or a filled sheet in one call: " +
+        "text/html + convertTo document gives a Google Doc with headings, lists, tables and " +
+        "bold intact; text/csv + convertTo spreadsheet gives a Google Sheet. Without convertTo " +
+        "the file is stored as-is (.md, .txt, .csv, .json). Text content only.",
+        inputSchema: { type: "object", properties: {
+          name: { type: "string" },
+          content: { type: "string" },
+          mimeType: { type: "string", description: "type of content, e.g. text/html, text/csv, text/plain; default text/plain" },
+          convertTo: { type: "string", enum: ["document", "spreadsheet", "presentation"] },
+          parentId: { type: "string", description: "folder id; default My Drive root" },
+        }, required: ["name", "content"] } },
+      async (ctx, a) => {
+        const convert = str(a.convertTo);
+        if (convert && !GOOGLE_TYPES[convert]) return fail(`convertTo must be document, spreadsheet or presentation`);
+        const mp = multipart({
+          name: str(a.name),
+          ...(convert ? { mimeType: GOOGLE_TYPES[convert] } : {}),
+          ...(str(a.parentId) ? { parents: [str(a.parentId)] } : {}),
+        }, str(a.content), str(a.mimeType, "text/plain"));
+        const res = await ctx.http.post(DRIVE_UPLOAD, mp.body, {
+          raw: true, headers: { "Content-Type": mp.contentType },
+          query: { uploadType: "multipart", fields: "id,name,mimeType,webViewLink,parents", supportsAllDrives: "true" },
+        });
+        return res.ok ? ok(res.body) : fail(res.body);
+      }),
+
+    t({ name: "update_file_content", description:
+        "Replace an uploaded text file's content (.md, .txt, .csv, .json). For native Google " +
+        "files use the gdocs__/gsheets__/gslides__ tools.",
+        inputSchema: { type: "object", properties: {
+          fileId: { type: "string" }, content: { type: "string" },
+          mimeType: { type: "string", description: "default text/plain" },
+        }, required: ["fileId", "content"] } },
+      async (ctx, a) => {
+        const res = await ctx.http.patch(`${DRIVE_UPLOAD}/${encodeURIComponent(str(a.fileId))}`, str(a.content), {
+          raw: true, headers: { "Content-Type": `${str(a.mimeType, "text/plain")}; charset=UTF-8` },
+          query: { uploadType: "media", fields: "id,name,mimeType,webViewLink,parents", supportsAllDrives: "true" },
+        });
+        return res.ok ? ok(res.body) : fail(res.body);
+      }),
+
+    t({ name: "update_file", description:
+        "Rename a file or folder, change its description, or move it between folders " +
+        "(addParents + removeParents; get current parents from get_file).",
+        inputSchema: { type: "object", properties: {
+          fileId: { type: "string" }, name: { type: "string" }, description: { type: "string" },
+          addParents: { type: "string", description: "folder id(s), comma-separated" },
+          removeParents: { type: "string", description: "folder id(s), comma-separated" },
+        }, required: ["fileId"] } },
+      async (ctx, a) => {
+        const res = await ctx.http.patch(`${DRIVE}/${encodeURIComponent(str(a.fileId))}`, {
+          ...(str(a.name) ? { name: str(a.name) } : {}),
+          ...(typeof a.description === "string" ? { description: a.description } : {}),
+        }, { query: {
+          fields: "id,name,mimeType,webViewLink,parents", supportsAllDrives: "true",
+          ...(str(a.addParents) ? { addParents: str(a.addParents) } : {}),
+          ...(str(a.removeParents) ? { removeParents: str(a.removeParents) } : {}),
+        } });
+        return res.ok ? ok(res.body) : fail(res.body);
+      }),
+
+    t({ name: "create_copy", description:
+        "Copy a file (e.g. duplicate a template Doc/Sheet/Deck before filling it in).",
+        inputSchema: { type: "object", properties: {
+          fileId: { type: "string" }, name: { type: "string" }, parentId: { type: "string" },
+        }, required: ["fileId"] } },
+      async (ctx, a) => {
+        const res = await ctx.http.post(`${DRIVE}/${encodeURIComponent(str(a.fileId))}/copy`, {
+          ...(str(a.name) ? { name: str(a.name) } : {}),
+          ...(str(a.parentId) ? { parents: [str(a.parentId)] } : {}),
+        }, { query: { fields: "id,name,mimeType,webViewLink,parents", supportsAllDrives: "true" } });
+        return res.ok ? ok(res.body) : fail(res.body);
+      }),
+
+    t({ name: "delete_file", description:
+        "Move a file or folder to the Drive trash (recoverable for 30 days; not a permanent delete).",
+        inputSchema: { type: "object", properties: { fileId: { type: "string" } }, required: ["fileId"] } },
+      async (ctx, a) => {
+        const res = await ctx.http.patch(`${DRIVE}/${encodeURIComponent(str(a.fileId))}`, { trashed: true }, {
+          query: { fields: "id,name,trashed", supportsAllDrives: "true" },
+        });
+        return res.ok ? ok(res.body) : fail(res.body);
+      }),
+
+    t({ name: "list_permissions", description: "List who a file is shared with.",
+        inputSchema: { type: "object", properties: { fileId: { type: "string" } }, required: ["fileId"] } },
+      async (ctx, a) => {
+        const res = await ctx.http.get(`${DRIVE}/${encodeURIComponent(str(a.fileId))}/permissions`, {
+          query: { fields: "permissions(id,type,role,emailAddress,domain)", supportsAllDrives: "true" },
+        });
+        return res.ok ? ok(res.body) : fail(res.body);
+      }),
+
+    t({ name: "create_permission", description:
+        "Share a file: with a person or group (type user/group + emailAddress), a whole domain " +
+        "(type domain + domain, e.g. okadoc.com) or anyone with the link (type anyone).",
+        inputSchema: { type: "object", properties: {
+          fileId: { type: "string" },
+          type: { type: "string", enum: ["user", "group", "domain", "anyone"] },
+          role: { type: "string", enum: ["reader", "commenter", "writer"] },
+          emailAddress: { type: "string" }, domain: { type: "string" },
+          notify: { type: "boolean", description: "email the person; default false" },
+        }, required: ["fileId", "type", "role"] } },
+      async (ctx, a) => {
+        const type = str(a.type);
+        if ((type === "user" || type === "group") && !str(a.emailAddress)) return fail("emailAddress is required for user/group");
+        if (type === "domain" && !str(a.domain)) return fail("domain is required for type domain");
+        const res = await ctx.http.post(`${DRIVE}/${encodeURIComponent(str(a.fileId))}/permissions`, {
+          type, role: str(a.role),
+          ...(str(a.emailAddress) ? { emailAddress: str(a.emailAddress) } : {}),
+          ...(str(a.domain) ? { domain: str(a.domain) } : {}),
+        }, { query: {
+          supportsAllDrives: "true",
+          ...(type === "user" || type === "group" ? { sendNotificationEmail: a.notify === true ? "true" : "false" } : {}),
+        } });
+        return res.ok ? ok(res.body) : fail(res.body);
+      }),
+
+    t({ name: "delete_permission", description: "Unshare: remove a permission id (from list_permissions).",
+        inputSchema: { type: "object", properties: {
+          fileId: { type: "string" }, permissionId: { type: "string" },
+        }, required: ["fileId", "permissionId"] } },
+      async (ctx, a) => {
+        const res = await ctx.http.delete(
+          `${DRIVE}/${encodeURIComponent(str(a.fileId))}/permissions/${encodeURIComponent(str(a.permissionId))}`,
+          { query: { supportsAllDrives: "true" } });
+        return res.ok ? ok("permission removed") : fail(res.body);
       }),
   ],
 };

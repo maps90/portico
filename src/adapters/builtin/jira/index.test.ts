@@ -10,6 +10,8 @@ function http(routes: Record<string, unknown>, calls: any[] = []): RestClient {
     post: async (url, body) => { calls.push(["POST", url, body]); return { status: 200, ok: true, body: find(url) ?? { key: "OK-1" } }; },
     // Jira answers a successful PUT /issue/{key} with 204 and an empty body.
     put: async (url, body) => { calls.push(["PUT", url, body]); return { status: 204, ok: true, body: null }; },
+    patch: async (url, b, init) => { calls.push(["PATCH", url, b, init]); return { status: 200, ok: true, body: null }; },
+    delete: async (url, init) => { calls.push(["DELETE", url, init]); return { status: 204, ok: true, body: null }; },
   };
 }
 const tool = (name: string) => jiraProvider.tools.find((t) => t.def.name === name)!;

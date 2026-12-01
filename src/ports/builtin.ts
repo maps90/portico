@@ -4,12 +4,21 @@ export interface RestResponse { status: number; ok: boolean; body: unknown; }
 export interface RestInit {
   query?: Record<string, string | number | undefined>;
   headers?: Record<string, string>;
+  /**
+   * Send `body` verbatim (it must be a string) instead of JSON-encoding it. Drive's
+   * media and multipart uploads take a non-JSON body; pass its Content-Type in
+   * `headers`.
+   */
+  raw?: boolean;
 }
 export interface RestClient {
   get(url: string, init?: RestInit): Promise<RestResponse>;
   post(url: string, body: unknown, init?: RestInit): Promise<RestResponse>;
   /** Jira edits an issue with PUT, and answers 204 with an empty body. */
   put(url: string, body: unknown, init?: RestInit): Promise<RestResponse>;
+  /** Drive updates metadata, moves and renames with PATCH. */
+  patch(url: string, body: unknown, init?: RestInit): Promise<RestResponse>;
+  delete(url: string, init?: RestInit): Promise<RestResponse>;
 }
 
 /** Everything a builtin tool handler is given to do its work. */

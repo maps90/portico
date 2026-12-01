@@ -1,5 +1,6 @@
 import type { CallToolResult, Tool } from "@modelcontextprotocol/sdk/types.js";
 import type { BuiltinCtx, BuiltinProvider, BuiltinTool } from "../../../ports/builtin.js";
+import { DOCS } from "../google-common.js";
 
 const ok = (v: unknown): CallToolResult => ({
   content: [{ type: "text", text: typeof v === "string" ? v : JSON.stringify(v, null, 2) }],
@@ -8,25 +9,17 @@ const fail = (v: unknown): CallToolResult => ({
   content: [{ type: "text", text: typeof v === "string" ? v : JSON.stringify(v, null, 2) }], isError: true,
 });
 const str = (v: unknown, d = ""): string => (typeof v === "string" ? v : d);
-const DOCS = "https://docs.googleapis.com/v1/documents";
 
 const t = (def: Tool, handle: BuiltinTool["handle"]): BuiltinTool => ({ def, handle });
 
 /**
- * What every tool here can and cannot see. These tools ride the `google-drive`
- * connection, which now carries `drive.readonly` alongside `drive.file` -- the
- * consent decision this note used to describe as the way to widen the old
- * per-file limit. So a document the user can open in a browser is readable here,
- * and list_documents is no longer confined to what this app itself created.
- *
- * Writing is the narrow half and stays that way: `documents` reaches Google Docs
- * and nothing else, so no tool on this connection can edit a spreadsheet, alter a
- * deck, or delete a file. Said in each tool description because the tool
- * description is the only thing the calling agent reads.
+ * These tools ride the `google-drive` connection, which carries the full
+ * `documents` and `drive` scopes: anything the signed-in user can open is
+ * readable, and anything they can edit is writable. Write tools carry a mutation
+ * verb in their names (create/update/replace/append/insert) so jean's approval
+ * gate asks before each one.
  */
-const SCOPE_NOTE =
-  "Reads cover any document the signed-in user can open (the connection carries " +
-  "drive.readonly); writes reach Google Docs only.";
+const SCOPE_NOTE = "Reaches any document the signed-in user can open; edits need their edit access.";
 
 type Node = Record<string, unknown>;
 const nodes = (v: unknown): Node[] => (Array.isArray(v) ? (v as Node[]) : []);
@@ -65,7 +58,10 @@ export const googleDocsProvider: BuiltinProvider = {
   id: "google-drive",
   toolPrefix: "gdocs",
   tools: [
-    t({ name: "create_document", description: "Create a new Google Doc.", inputSchema: {
+    t({ name: "create_document", description:
+        "Create a new, empty Google Doc. To create one WITH formatted content (headings, " +
+        "lists, tables, bold), use gdrive__create_file with mimeType text/html and " +
+        "convertTo document instead.", inputSchema: {
         type: "object", properties: { title: { type: "string" } }, required: ["title"] } },
       async (ctx, a) => {
         const res = await ctx.http.post(DOCS, { title: str(a.title) });
@@ -91,6 +87,47 @@ export const googleDocsProvider: BuiltinProvider = {
         const res = await ctx.http.post(`${DOCS}/${encodeURIComponent(str(a.documentId))}:batchUpdate`, {
           requests: [{ insertText: { endOfSegmentLocation: {}, text: str(a.text) } }],
         });
+        return res.ok ? ok(res.body) : fail(res.body);
+      }),
+    t({ name: "insert_text", description:
+        "Insert text at a character index (1 is the start of the body; indexes come from " +
+        "get_document format json). " + SCOPE_NOTE, inputSchema: {
+        type: "object", properties: { documentId: { type: "string" }, text: { type: "string" },
+          index: { type: "number" } }, required: ["documentId", "text", "index"] } },
+      async (ctx, a) => {
+        if (typeof a.index !== "number") return fail("index must be a number");
+        const res = await ctx.http.post(`${DOCS}/${encodeURIComponent(str(a.documentId))}:batchUpdate`, {
+          requests: [{ insertText: { location: { index: a.index }, text: str(a.text) } }],
+        });
+        return res.ok ? ok(res.body) : fail(res.body);
+      }),
+    t({ name: "replace_text", description:
+        "Replace every occurrence of some text in a Google Doc, e.g. template placeholders " +
+        "like {{date}}. Pass an empty replace to delete the text. " + SCOPE_NOTE, inputSchema: {
+        type: "object", properties: { documentId: { type: "string" }, find: { type: "string" },
+          replace: { type: "string" }, matchCase: { type: "boolean", description: "default true" } },
+        required: ["documentId", "find", "replace"] } },
+      async (ctx, a) => {
+        const res = await ctx.http.post(`${DOCS}/${encodeURIComponent(str(a.documentId))}:batchUpdate`, {
+          requests: [{ replaceAllText: {
+            containsText: { text: str(a.find), matchCase: a.matchCase !== false },
+            replaceText: str(a.replace),
+          } }],
+        });
+        return res.ok ? ok(res.body) : fail(res.body);
+      }),
+    t({ name: "update_document", description:
+        "Run raw Docs API batchUpdate requests for anything else: text and paragraph styles " +
+        "(updateTextStyle, updateParagraphStyle, createParagraphBullets), tables (insertTable), " +
+        "images (insertInlineImage), page breaks, deleting ranges (deleteContentRange). Get " +
+        "indexes from get_document format json, and order requests from the highest index " +
+        "down so earlier edits do not shift later ones. " +
+        "See developers.google.com/docs/api/reference/rest/v1/documents/request. " + SCOPE_NOTE,
+        inputSchema: { type: "object", properties: { documentId: { type: "string" },
+          requests: { type: "array", items: { type: "object" } } }, required: ["documentId", "requests"] } },
+      async (ctx, a) => {
+        if (!Array.isArray(a.requests) || a.requests.length === 0) return fail("requests must be a non-empty array");
+        const res = await ctx.http.post(`${DOCS}/${encodeURIComponent(str(a.documentId))}:batchUpdate`, { requests: a.requests });
         return res.ok ? ok(res.body) : fail(res.body);
       }),
     t({ name: "list_documents", description:

@@ -96,38 +96,35 @@ const SEEDS: Seed[] = [
     scopes: ["repo", "read:org", "workflow"],
   },
   {
-    // One Google connection serving two builtin providers: googleDriveProvider
-    // (gdrive__*, reads Drive, Sheets and Slides) and googleDocsProvider
-    // (gdocs__*, writes Docs). A provider binds to a connection id, so this needs
-    // one OAuth client, one consent and one stored token — not two of each for
-    // the same Google account.
+    // One Google connection serving four builtin providers: gdrive__* (Drive,
+    // plus Sheets/Slides reads), gdocs__*, gsheets__* and gslides__*. A provider
+    // binds to a connection id, so this needs one OAuth client, one consent and
+    // one stored token — not one of each per Google API.
     //
     // The id is the env-key segment and the /connect/<id>/callback path segment,
     // so it must match the OAuth client's registered redirect URI in Google Cloud
     // exactly: PORTICO_UPSTREAM_GOOGLE_DRIVE_CLIENT_ID and
     // /connect/google-drive/callback.
     id: "google-drive",
-    displayName: "Google Drive",
+    displayName: "Google Workspace (Drive, Docs, Sheets, Slides)",
     kind: "builtin",
     defaultMcpUrl: "",
     toolPrefix: "gdrive",
     authorizationUrl: "https://accounts.google.com/o/oauth2/v2/auth",
     tokenUrl: "https://oauth2.googleapis.com/token",
-    // Five scopes because these are five distinct Google services. `drive.file`
-    // is per-file and only covers what the app itself created or opened, which is
-    // why list_documents worked while an arbitrary Sheet was unreachable;
-    // `drive.readonly` is what widens that to the user's actual Drive. Sheets and
-    // Slides are separate APIs that no Drive scope reaches — without their two
-    // scopes a spreadsheet is still only exportable first-tab-first.
+    // Full read/write on the four Google services the providers call. Sheets and
+    // Slides are separate APIs no Drive scope reaches. `drive` (not drive.file) is
+    // what lets an agent edit, move and share files the user already has rather
+    // than only ones this app created; it is a *restricted* scope, which is fine
+    // for an Internal OAuth consent screen and needs Google verification otherwise.
     //
-    // Everything added here is read-only. The one write scope (documents) is
-    // pre-existing and untouched.
+    // Widening scopes does not upgrade existing grants: each user must click
+    // Connect on Google Drive again to re-consent before the write tools work.
     scopes: [
       "https://www.googleapis.com/auth/documents",
-      "https://www.googleapis.com/auth/drive.file",
-      "https://www.googleapis.com/auth/drive.readonly",
-      "https://www.googleapis.com/auth/spreadsheets.readonly",
-      "https://www.googleapis.com/auth/presentations.readonly",
+      "https://www.googleapis.com/auth/drive",
+      "https://www.googleapis.com/auth/spreadsheets",
+      "https://www.googleapis.com/auth/presentations",
     ],
     authorizeParams: { access_type: "offline", prompt: "consent" },
   },
