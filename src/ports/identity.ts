@@ -61,27 +61,3 @@ export interface OidcVerifier {
   /** Exchanges an auth code and returns verified id_token claims. */
   exchangeCode(code: string, redirectUri: string): Promise<OidcClaims>;
 }
-
-/**
- * A pending request to link one Slack user, seen by one agent client, to a Portico
- * user. Created by the agent, completed by the person in the portal.
- */
-export interface SlackLinkRequest {
-  code: string;
-  client: string;
-  slackUserId: string;
-  /** The email on the Slack profile; the Portico user confirming must have it. */
-  slackEmail: string;
-  createdAt: Date;
-}
-
-/** Slack user → Portico user, per agent client (e.g. one Slack bot). */
-export interface SlackLinkStore {
-  get(client: string, slackUserId: string): Promise<string | null>;
-  put(client: string, slackUserId: string, userId: string): Promise<void>;
-  putRequest(req: SlackLinkRequest): Promise<void>;
-  /** Reads a request without consuming it (the confirm page shows it first). */
-  peekRequest(code: string): Promise<SlackLinkRequest | null>;
-  /** Deletes and returns a request; null if unknown or already used. */
-  takeRequest(code: string): Promise<SlackLinkRequest | null>;
-}

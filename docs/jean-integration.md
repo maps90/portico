@@ -67,31 +67,24 @@ Atlassian tool becomes `mcp__portico__atlassian__create_issue`, and the manageme
 tools become `mcp__portico__portico__list_connections` etc. (Name the server something
 other than `portico` if the doubled prefix bothers you.)
 
-## Acting as the Slack user (agent clients)
+## Per-user tokens (recommended)
 
-A Slack bot must not share one person's token: everyone asking it would act as that
-person. Instead the bot is an **agent client** and names the Slack user of each turn.
+Portico issues **one token per OIDC user**, so each Slack user should use their own.
+`options_factory` currently receives only `resume`; thread the requesting user's
+Portico token through the same way Jean threads `routing` (channel/thread):
 
-1. Give the bot a client token and register its hash on Portico:
-   ```sh
-   TOKEN="portico_$(openssl rand -base64 32 | tr -d '=+/')"
-   printf %s "$TOKEN" | shasum -a 256   # -> PORTICO_AGENT_CLIENTS=anya:<hex>,damian:<hex>
-   ```
-   The raw token goes to the bot (its `PORTICO_ACCESS_TOKEN`); only the hash goes to Portico.
-2. On every request the bot sends, besides `Authorization: Bearer <client token>`:
-   - `X-Portico-Slack-User: <Slack user id of this turn>`
-   - `X-Portico-Slack-Email: <that user's Slack profile email>`
-3. If that Slack user has linked, the request acts as their Portico user: their
-   connections, their artifacts. If not, the only tool listed is `portico__link_account`,
-   which returns a `/link/slack/<code>` URL. The person opens it, signs in with Google,
-   and confirms. **The link completes only if the Google email equals the Slack email**,
-   so a link that ends up in a thread is useless to anyone else. Codes are single-use and
-   expire after 30 minutes.
-4. A client token with no `X-Portico-Slack-User` is refused (401). A bot never acts as
-   anybody on its own.
+1. Add an `portico_tokens` table/port in Jean mapping Slack `user_id` → Portico bearer.
+2. When a user first needs it, Jean DMs them the portal link; they sign in, copy the
+   token, and paste it back to Jean, which stores it.
+3. Have `options_factory` read the current turn's Slack user (via a routing-style
+   context) and inject that user's token.
 
-Turns with no human author (scheduled prompts) have no Slack user, so they get no
-Portico tools unless the bot sends the schedule creator's id.
+### Shared-token quickstart
+
+For an initial rollout you can use **one** Portico token (a shared team account's)
+for all Jean users — everyone then shares that account's connected services. Put
+it in Jean's config/env and return it from `current_portico_token()`. Migrate to
+per-user tokens when you need per-person authorization.
 
 ## Connecting a service (the UX)
 

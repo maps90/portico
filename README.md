@@ -42,7 +42,6 @@ on Jira. `make` on its own lists every target.
 | `PORTICO_SLACK_DENY_CHANNELS` | Optional. Channel ids the bot must never write to, comma-separated. |
 | `PORTICO_SLACK_ALLOW_TOP_LEVEL_POSTS` | Optional, exactly `true` or `false` (default `false`; any other value, even blank, fails startup). `true` lets `reply` start new top-level posts in internal channels; otherwise channels are thread-only. |
 | `PORTICO_SLACK_MAX_POSTS_PER_HOUR` | Optional. Posts per portico user per rolling hour, default `20`. Kept in memory, so it is **per instance**. |
-| `PORTICO_AGENT_CLIENTS` | Optional. Slack bots allowed to act as the Slack user they serve: `name:sha256hex,...` of each bot's client token. See [docs/jean-integration.md](docs/jean-integration.md#acting-as-the-slack-user-agent-clients). |
 | `PORTICO_UPSTREAM_GOOGLE_DRIVE_CLIENT_ID` / `_SECRET` | Google Cloud Console → Credentials → OAuth client ID (Web application). Redirect URI: `http://localhost:8080/connect/google-drive/callback`. Enable the Drive, **Sheets**, **Slides**, Docs and **Calendar** APIs, and keep the consent screen **Internal** (the `drive` scope is restricted) — Sheets and Slides are separate services, and without them a spreadsheet or deck stays unreadable no matter what Drive grants. |
 
 `make setup` generates `PORTICO_ENCRYPTION_KEY` and `PORTICO_SESSION_SECRET` for you.
