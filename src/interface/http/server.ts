@@ -28,14 +28,12 @@ import { ProxyService } from "../../application/proxy-service.js";
 import { BuiltinToolsService } from "../../application/builtin-tools-service.js";
 import { bearerRestClient } from "../../adapters/http/rest-client.js";
 import { ArtifactsService } from "../../application/artifacts-service.js";
-import { AgentLinkService } from "../../application/agent-link-service.js";
 import { registerHealth } from "./health.js";
 import { registerIdentityRoutes } from "./identity-routes.js";
 import { registerConnectRoutes } from "./connect-routes.js";
 import { registerArtifactRoutes } from "./artifact-routes.js";
 import { registerApiRoutes } from "./api-routes.js";
 import { registerMcpRoute } from "./mcp-routes.js";
-import { registerLinkRoutes } from "./link-routes.js";
 import { page } from "./html.js";
 
 export interface Dependencies {
@@ -139,14 +137,7 @@ export function buildApp(deps: Dependencies): BuiltApp {
   });
 
   // --- interface ---
-  const agentLinks = new AgentLinkService({
-    links: stores.slackLinks,
-    users: stores.users,
-    baseUrl: settings.baseUrl,
-  });
-
   registerHealth(app, pool);
-  registerLinkRoutes(app, { agentLinks, sessions, users: stores.users, baseUrl: settings.baseUrl });
   registerIdentityRoutes(app, { identity, sessions, settings });
   registerConnectRoutes(app, { linking, sessions, users: stores.users, settings });
   registerArtifactRoutes(app, {
@@ -170,8 +161,6 @@ export function buildApp(deps: Dependencies): BuiltApp {
     builtin,
     artifacts,
     baseUrl: settings.baseUrl,
-    agentLinks,
-    agentClients: settings.agentClients,
   });
   // Vendored chart libraries for published visuals. Public on purpose: these are
   // open-source bundles holding nothing secret, and gating them would couple asset
