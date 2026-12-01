@@ -18,6 +18,7 @@ import { googleDocsProvider } from "../../adapters/builtin/google-docs/index.js"
 import { googleDriveProvider } from "../../adapters/builtin/google-drive/index.js";
 import { googleSheetsProvider } from "../../adapters/builtin/google-sheets/index.js";
 import { googleSlidesProvider } from "../../adapters/builtin/google-slides/index.js";
+import { googleCalendarProvider } from "../../adapters/builtin/google-calendar/index.js";
 import { createSlackProvider } from "../../adapters/builtin/slack/index.js";
 import { IdentityService } from "../../application/identity-service.js";
 import { ConnectionsService } from "../../application/connections-service.js";
@@ -124,7 +125,7 @@ export function buildApp(deps: Dependencies): BuiltApp {
     baseUrl: settings.baseUrl,
   });
   const builtin = new BuiltinToolsService({
-    providers: [jiraProvider, googleDocsProvider, googleDriveProvider, googleSheetsProvider, googleSlidesProvider, createSlackProvider(settings.slack)],
+    providers: [jiraProvider, googleDocsProvider, googleDriveProvider, googleSheetsProvider, googleSlidesProvider, googleCalendarProvider, createSlackProvider(settings.slack)],
     access,
     makeHttp: (token) => bearerRestClient(token),
     baseUrl: settings.baseUrl,

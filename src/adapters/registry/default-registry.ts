@@ -96,8 +96,8 @@ const SEEDS: Seed[] = [
     scopes: ["repo", "read:org", "workflow"],
   },
   {
-    // One Google connection serving four builtin providers: gdrive__* (Drive,
-    // plus Sheets/Slides reads), gdocs__*, gsheets__* and gslides__*. A provider
+    // One Google connection serving five builtin providers: gdrive__* (Drive,
+    // plus Sheets/Slides reads), gdocs__*, gsheets__*, gslides__* and gcal__*. A provider
     // binds to a connection id, so this needs one OAuth client, one consent and
     // one stored token — not one of each per Google API.
     //
@@ -106,7 +106,7 @@ const SEEDS: Seed[] = [
     // exactly: PORTICO_UPSTREAM_GOOGLE_DRIVE_CLIENT_ID and
     // /connect/google-drive/callback.
     id: "google-drive",
-    displayName: "Google Workspace (Drive, Docs, Sheets, Slides)",
+    displayName: "Google Workspace (Drive, Docs, Sheets, Slides, Calendar)",
     kind: "builtin",
     defaultMcpUrl: "",
     toolPrefix: "gdrive",
@@ -125,6 +125,8 @@ const SEEDS: Seed[] = [
       "https://www.googleapis.com/auth/drive",
       "https://www.googleapis.com/auth/spreadsheets",
       "https://www.googleapis.com/auth/presentations",
+      // gcal__*: read and write events and calendars.
+      "https://www.googleapis.com/auth/calendar",
     ],
     authorizeParams: { access_type: "offline", prompt: "consent" },
   },
