@@ -1,5 +1,5 @@
 import type { Pool } from "pg";
-import type { TokenStore, UserStore } from "../ports/identity.js";
+import type { SlackLinkStore, TokenStore, UserStore } from "../ports/identity.js";
 import type { ConnectionVault } from "../ports/connections.js";
 import type { OAuthStateStore } from "../ports/oauth.js";
 import type { ArtifactMetaStore, ArtifactStore } from "../ports/artifacts.js";
@@ -10,11 +10,13 @@ import { InMemoryConnectionVault } from "./memory/connection-vault.js";
 import { InMemoryOAuthStateStore } from "./memory/oauth-state-store.js";
 import { InMemoryArtifactStore } from "./memory/artifact-store.js";
 import { InMemoryArtifactMetaStore } from "./memory/artifact-meta-store.js";
+import { InMemorySlackLinkStore } from "./memory/slack-link-store.js";
 import { PostgresUserStore } from "./db/postgres-user-store.js";
 import { PostgresTokenStore } from "./db/postgres-token-store.js";
 import { PostgresConnectionVault } from "./db/postgres-connection-vault.js";
 import { PostgresOAuthStateStore } from "./db/postgres-oauth-state-store.js";
 import { PostgresArtifactMetaStore } from "./db/postgres-artifact-meta-store.js";
+import { PostgresSlackLinkStore } from "./db/postgres-slack-link-store.js";
 import { AzureBlobArtifactStore } from "./blob/azure-blob-store.js";
 import { FilesystemArtifactStore } from "./blob/fs-artifact-store.js";
 import { AesGcmCrypto } from "./crypto/aesgcm.js";
@@ -31,6 +33,7 @@ export interface Stores {
   oauthState: OAuthStateStore;
   artifactMeta: ArtifactMetaStore;
   artifactStore: ArtifactStore;
+  slackLinks: SlackLinkStore;
 }
 
 export interface StoreOptions {
@@ -53,6 +56,7 @@ export function buildStores(pool: Pool | null, opts: StoreOptions): Stores {
       oauthState: new PostgresOAuthStateStore(pool),
       artifactMeta: new PostgresArtifactMetaStore(pool),
       artifactStore,
+      slackLinks: new PostgresSlackLinkStore(pool),
     };
   }
   // No database: nothing persists, artifacts included (tests, throwaway dev).
@@ -64,5 +68,6 @@ export function buildStores(pool: Pool | null, opts: StoreOptions): Stores {
     oauthState: new InMemoryOAuthStateStore(),
     artifactMeta: new InMemoryArtifactMetaStore(),
     artifactStore: new InMemoryArtifactStore(),
+    slackLinks: new InMemorySlackLinkStore(),
   };
 }

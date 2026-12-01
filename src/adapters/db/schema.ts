@@ -59,5 +59,22 @@ export async function ensureSchema(pool: Pool): Promise<void> {
       expires_at     TIMESTAMPTZ,
       revoked_at     TIMESTAMPTZ
     );
+
+    -- Slack user -> Portico user, per agent client (one Slack bot = one client).
+    CREATE TABLE IF NOT EXISTS slack_links (
+      client         TEXT NOT NULL,
+      slack_user_id  TEXT NOT NULL,
+      user_id        UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      linked_at      TIMESTAMPTZ NOT NULL DEFAULT now(),
+      PRIMARY KEY (client, slack_user_id)
+    );
+
+    CREATE TABLE IF NOT EXISTS slack_link_requests (
+      code           TEXT PRIMARY KEY,
+      client         TEXT NOT NULL,
+      slack_user_id  TEXT NOT NULL,
+      slack_email    TEXT NOT NULL,
+      created_at     TIMESTAMPTZ NOT NULL DEFAULT now()
+    );
   `);
 }

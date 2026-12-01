@@ -76,6 +76,21 @@ const schema = z.object({
    * Exactly "true" or "false": z.coerce.boolean() would read "false" as true.
    */
   PORTICO_SLACK_ALLOW_TOP_LEVEL_POSTS: z.enum(["true", "false"]).default("false"),
+  /**
+   * Agent clients (Slack bots) allowed to act as the Slack user they are serving:
+   * `name:sha256hex,name:sha256hex`. Only the SHA-256 of each client token is here;
+   * the raw token lives with the bot. Unset = no agent clients.
+   */
+  PORTICO_AGENT_CLIENTS: z
+    .string()
+    .optional()
+    .refine(
+      (v) =>
+        v === undefined ||
+        v.trim() === "" ||
+        v.split(",").every((p) => /^[a-z0-9][a-z0-9-]*:[0-9a-f]{64}$/.test(p.trim())),
+      { message: "must be name:sha256hex[,name:sha256hex...] (lowercase name, 64 hex chars)" },
+    ),
 });
 
 /** Where artifact bytes live. Azure Blob in production, disk locally. */
@@ -102,6 +117,8 @@ export interface Settings {
   artifact: ArtifactSettings;
   /** Guardrails for the Slack bot's writes. */
   slack: SlackPolicyConfig;
+  /** Agent client token hash (sha256 hex) -> client name. */
+  agentClients: Map<string, string>;
 }
 
 const parseDomains = (raw: string | undefined): string[] =>
@@ -161,5 +178,11 @@ export function loadConfig(env: Record<string, string | undefined>): Settings {
       maxPostsPerHour: e.PORTICO_SLACK_MAX_POSTS_PER_HOUR,
       allowTopLevelPosts: e.PORTICO_SLACK_ALLOW_TOP_LEVEL_POSTS === "true",
     },
+    agentClients: new Map(
+      parseList(e.PORTICO_AGENT_CLIENTS).map((pair) => {
+        const [name, hash] = pair.split(":") as [string, string];
+        return [hash, name];
+      }),
+    ),
   };
 }
