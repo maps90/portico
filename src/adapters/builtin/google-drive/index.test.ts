@@ -20,7 +20,7 @@ describe("googleDriveProvider", () => {
     expect(googleDriveProvider.id).toBe("google-drive");
     expect(googleDriveProvider.toolPrefix).toBe("gdrive");
     expect(googleDriveProvider.tools.map((t) => t.def.name).sort()).toEqual([
-      "create_copy", "create_file", "create_folder", "create_permission", "delete_file",
+      "create_copy", "create_file", "create_folder", "create_permission", "create_upload_url", "delete_file",
       "delete_permission", "download_file", "export_file", "get_file", "list_permissions",
       "list_sheets", "read_presentation", "read_sheet", "search_files", "update_file",
       "update_file_content",
@@ -160,9 +160,10 @@ describe("googleDriveProvider", () => {
     expect(init.raw).toBe(true);
     expect(init.query.uploadType).toBe("multipart");
     expect(init.headers["Content-Type"]).toMatch(/^multipart\/related; boundary=/);
-    expect(body).toContain('"mimeType":"application/vnd.google-apps.document"');
-    expect(body).toContain("Content-Type: text/html");
-    expect(body).toContain("<h1>Hi</h1>");
+    const text = Buffer.from(body).toString("utf8");
+    expect(text).toContain('"mimeType":"application/vnd.google-apps.document"');
+    expect(text).toContain("Content-Type: text/html");
+    expect(text).toContain("<h1>Hi</h1>");
   });
 
   it("delete_file trashes instead of deleting permanently", async () => {
@@ -175,5 +176,14 @@ describe("googleDriveProvider", () => {
   it("create_permission refuses a user share without an email", async () => {
     const res = await tool("create_permission").handle({ http: http({}) }, { fileId: "f1", type: "user", role: "reader" });
     expect(res.isError).toBe(true);
+  });
+
+  it("create_file keeps binary bytes intact", async () => {
+    const calls: any[] = [];
+    const bytes = Buffer.from([0x50, 0x4b, 0x03, 0x04, 0xff, 0x00]);
+    await tool("create_file").handle({ http: http({ id: "f2" }, calls) },
+      { name: "deck.pptx", contentBase64: bytes.toString("base64"), mimeType: "application/octet-stream" });
+    const body = Buffer.from(calls[0][2]);
+    expect(body.includes(bytes)).toBe(true);
   });
 });

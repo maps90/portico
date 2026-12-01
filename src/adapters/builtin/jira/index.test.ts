@@ -21,7 +21,8 @@ describe("jiraProvider", () => {
     expect(jiraProvider.id).toBe("atlassian");
     expect(jiraProvider.toolPrefix).toBe("jira");
     expect(jiraProvider.tools.map((t) => t.def.name).sort())
-      .toEqual(["add_comment", "create_issue", "edit_issue", "get_issue", "list_projects", "search"]);
+      .toEqual(["add_comment", "create_attachment", "create_issue", "edit_issue", "get_attachment", "get_issue",
+        "list_attachments", "list_projects", "search"]);
   });
 
   it("search resolves cloudId then POSTs /search/jql with the JQL", async () => {

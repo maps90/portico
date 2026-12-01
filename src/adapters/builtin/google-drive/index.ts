@@ -1,6 +1,6 @@
 import type { CallToolResult, Tool } from "@modelcontextprotocol/sdk/types.js";
 import type { BuiltinCtx, BuiltinProvider, BuiltinTool } from "../../../ports/builtin.js";
-import { DRIVE_UPLOAD, GOOGLE_TYPES, multipart } from "../google-common.js";
+import { DRIVE_UPLOAD, GOOGLE_TYPES, decodeBase64, multipart } from "../google-common.js";
 
 const ok = (v: unknown): CallToolResult => ({
   content: [{ type: "text", text: typeof v === "string" ? v : JSON.stringify(v, null, 2) }],
@@ -194,14 +194,47 @@ export const googleDriveProvider: BuiltinProvider = {
         return ok(str(a.format) === "json" ? res.body : presentationText(res.body));
       }),
     t({ name: "download_file", description:
-        "Download an uploaded (non-Google) text file's content: .csv, .txt, .md, .json, .html. " +
-        "Native Docs/Sheets/Slides need export_file instead; binary files are not supported.",
-        inputSchema: { type: "object", properties: { fileId: { type: "string" } }, required: ["fileId"] } },
+        "Download an uploaded (non-Google) file's content. Text files (.csv, .txt, .md, .json) " +
+        "come back as text; pass base64: true for binary files (.pdf, .docx, .xlsx, images) and " +
+        "decode the result (e.g. base64 -d > file). Native Docs/Sheets/Slides need export_file.",
+        inputSchema: { type: "object", properties: {
+          fileId: { type: "string" },
+          base64: { type: "boolean", description: "return the bytes base64-encoded; default false" },
+        }, required: ["fileId"] } },
       async (ctx, a) => {
         const res = await ctx.http.get(`${DRIVE}/${encodeURIComponent(str(a.fileId))}`, {
           query: { alt: "media", supportsAllDrives: "true" }, headers: { Accept: "*/*" },
+          ...(a.base64 === true ? { binary: true } : {}),
         });
         return res.ok ? ok(res.body) : fail(res.body);
+      }),
+
+    t({ name: "create_upload_url", description:
+        "Start an upload for a LOCAL file of any size or type (.docx, .pptx, .pdf, images). " +
+        "Returns a one-time upload URL; then run: curl -X PUT --upload-file <path> '<uploadUrl>' " +
+        "(no auth header needed; the URL itself is the credential and expires in a week). " +
+        "The PUT's response is the new file's metadata. Set convertTo to turn a .docx/.xlsx/" +
+        ".pptx into a native Google Doc/Sheet/Slides.",
+        inputSchema: { type: "object", properties: {
+          name: { type: "string" },
+          mimeType: { type: "string", description: "the local file's type, e.g. application/pdf" },
+          convertTo: { type: "string", enum: ["document", "spreadsheet", "presentation"] },
+          parentId: { type: "string", description: "folder id; default My Drive root" },
+        }, required: ["name", "mimeType"] } },
+      async (ctx, a) => {
+        const convert = str(a.convertTo);
+        if (convert && !GOOGLE_TYPES[convert]) return fail("convertTo must be document, spreadsheet or presentation");
+        const res = await ctx.http.post(DRIVE_UPLOAD, {
+          name: str(a.name),
+          ...(convert ? { mimeType: GOOGLE_TYPES[convert] } : {}),
+          ...(str(a.parentId) ? { parents: [str(a.parentId)] } : {}),
+        }, {
+          headers: { "X-Upload-Content-Type": str(a.mimeType) },
+          query: { uploadType: "resumable", fields: "id,name,mimeType,webViewLink,parents", supportsAllDrives: "true" },
+        });
+        const url = res.headers?.location;
+        if (!res.ok || !url) return fail(res.body ?? `upload session not created (HTTP ${res.status})`);
+        return ok({ uploadUrl: url, next: `curl -sS -X PUT --upload-file <path> '${url}'` });
       }),
 
     t({ name: "create_folder", description: "Create a Drive folder, optionally inside another folder.",
@@ -221,22 +254,30 @@ export const googleDriveProvider: BuiltinProvider = {
         "This is the way to create a FORMATTED document or a filled sheet in one call: " +
         "text/html + convertTo document gives a Google Doc with headings, lists, tables and " +
         "bold intact; text/csv + convertTo spreadsheet gives a Google Sheet. Without convertTo " +
-        "the file is stored as-is (.md, .txt, .csv, .json). Text content only.",
+        "the file is stored as-is. For a small binary file (under ~5 MB) pass contentBase64 " +
+        "instead of content; for anything larger use create_upload_url.",
         inputSchema: { type: "object", properties: {
           name: { type: "string" },
-          content: { type: "string" },
-          mimeType: { type: "string", description: "type of content, e.g. text/html, text/csv, text/plain; default text/plain" },
+          content: { type: "string", description: "text content" },
+          contentBase64: { type: "string", description: "binary content, base64 (instead of content)" },
+          mimeType: { type: "string", description: "type of content, e.g. text/html, text/csv, application/pdf; default text/plain" },
           convertTo: { type: "string", enum: ["document", "spreadsheet", "presentation"] },
           parentId: { type: "string", description: "folder id; default My Drive root" },
-        }, required: ["name", "content"] } },
+        }, required: ["name"] } },
       async (ctx, a) => {
         const convert = str(a.convertTo);
         if (convert && !GOOGLE_TYPES[convert]) return fail(`convertTo must be document, spreadsheet or presentation`);
+        let content: string | Uint8Array = str(a.content);
+        if (a.contentBase64 !== undefined) {
+          const bytes = decodeBase64(a.contentBase64);
+          if (typeof bytes === "string") return fail(bytes);
+          content = bytes;
+        } else if (typeof a.content !== "string") return fail("pass content (text) or contentBase64 (binary)");
         const mp = multipart({
           name: str(a.name),
           ...(convert ? { mimeType: GOOGLE_TYPES[convert] } : {}),
           ...(str(a.parentId) ? { parents: [str(a.parentId)] } : {}),
-        }, str(a.content), str(a.mimeType, "text/plain"));
+        }, content, str(a.mimeType, "text/plain"));
         const res = await ctx.http.post(DRIVE_UPLOAD, mp.body, {
           raw: true, headers: { "Content-Type": mp.contentType },
           query: { uploadType: "multipart", fields: "id,name,mimeType,webViewLink,parents", supportsAllDrives: "true" },

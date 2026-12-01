@@ -1,15 +1,21 @@
 import type { Tool, CallToolResult } from "@modelcontextprotocol/sdk/types.js";
 
-export interface RestResponse { status: number; ok: boolean; body: unknown; }
+export interface RestResponse {
+  status: number; ok: boolean; body: unknown;
+  /** Lower-cased response headers. Drive's resumable upload hands its session URL back in `location`. */
+  headers?: Record<string, string>;
+}
 export interface RestInit {
   query?: Record<string, string | number | undefined>;
   headers?: Record<string, string>;
   /**
-   * Send `body` verbatim (it must be a string) instead of JSON-encoding it. Drive's
+   * Send `body` verbatim (a string or bytes) instead of JSON-encoding it. Drive's
    * media and multipart uploads take a non-JSON body; pass its Content-Type in
    * `headers`.
    */
   raw?: boolean;
+  /** Return the body base64-encoded instead of parsed: for binary downloads. */
+  binary?: boolean;
 }
 export interface RestClient {
   get(url: string, init?: RestInit): Promise<RestResponse>;

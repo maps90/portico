@@ -32,14 +32,30 @@ export const GOOGLE_TYPES: Record<string, string> = {
 /** Slides and Docs object ids: 5-50 chars of [A-Za-z0-9_], unique in the file. */
 export const objectId = (prefix: string): string => `${prefix}_${randomUUID().replace(/-/g, "")}`;
 
-/** A Drive multipart/related upload body: JSON metadata, then the text content. */
-export function multipart(meta: Record<string, unknown>, content: string, mimeType: string) {
+/**
+ * A multipart/related upload body: JSON metadata, then the content. Bytes are
+ * kept as bytes, so a .docx or .pdf survives; a string is sent as UTF-8 text.
+ */
+export function multipart(meta: Record<string, unknown>, content: string | Uint8Array, mimeType: string) {
   const boundary = `portico_${randomUUID().replace(/-/g, "")}`;
-  const body =
+  const isText = typeof content === "string";
+  const head =
     `--${boundary}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n${JSON.stringify(meta)}\r\n` +
-    `--${boundary}\r\nContent-Type: ${mimeType}; charset=UTF-8\r\n\r\n${content}\r\n` +
-    `--${boundary}--`;
+    `--${boundary}\r\nContent-Type: ${mimeType}${isText ? "; charset=UTF-8" : ""}\r\n\r\n`;
+  const body = Buffer.concat([
+    Buffer.from(head, "utf8"),
+    isText ? Buffer.from(content, "utf8") : Buffer.from(content),
+    Buffer.from(`\r\n--${boundary}--`, "utf8"),
+  ]);
   return { body, contentType: `multipart/related; boundary=${boundary}` };
+}
+
+/** Decode a base64 argument, or say why not. Whitespace (line-wrapped output of `base64`) is allowed. */
+export function decodeBase64(v: unknown): Uint8Array | string {
+  if (typeof v !== "string" || !v.trim()) return "contentBase64 must be a non-empty base64 string";
+  const clean = v.replace(/\s+/g, "");
+  if (!/^[A-Za-z0-9+/]*={0,2}$/.test(clean)) return "contentBase64 is not valid base64";
+  return Buffer.from(clean, "base64");
 }
 
 /** 2-D cell values from tool args; refuses anything that is not an array of arrays. */

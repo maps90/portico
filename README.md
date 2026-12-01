@@ -52,8 +52,8 @@ GitHub follows the same `PORTICO_UPSTREAM_<ID>_*` pattern and simply shows as
 
 | Prefix | Served by | Tools |
 |---|---|---|
-| `jira__` | builtin, over Jira Cloud REST | `search`, `get_issue`, `create_issue`, `edit_issue`, `add_comment`, `list_projects` |
-| `gdrive__` | builtin, over the Drive + Sheets + Slides REST APIs | reads: `search_files`, `get_file`, `export_file`, `download_file`, `list_sheets`, `read_sheet`, `read_presentation`, `list_permissions`; writes: `create_file` (upload text, optionally converting HTML→Doc / CSV→Sheet), `create_folder`, `create_copy`, `update_file` (rename/move), `update_file_content`, `delete_file` (trash), `create_permission` / `delete_permission` (share/unshare) |
+| `jira__` | builtin, over Jira Cloud REST | `search`, `get_issue`, `create_issue`, `edit_issue`, `add_comment`, `list_projects`, `list_attachments`, `get_attachment` (base64, ≤5 MB), `create_attachment` (text or base64) |
+| `gdrive__` | builtin, over the Drive + Sheets + Slides REST APIs | reads: `search_files`, `get_file`, `export_file`, `download_file` (text, or `base64: true`), `list_sheets`, `read_sheet`, `read_presentation`, `list_permissions`; writes: `create_file` (text, or base64 binary up to ~5 MB; optionally converting HTML→Doc / CSV→Sheet / .docx→Doc), `create_upload_url` (resumable upload URL for a local file of any size: `curl -X PUT --upload-file`), `create_folder`, `create_copy`, `update_file` (rename/move), `update_file_content`, `delete_file` (trash), `create_permission` / `delete_permission` (share/unshare) |
 | `gdocs__` | builtin, over the Docs + Drive REST APIs | `create_document`, `get_document`, `list_documents`, `append_text`, `insert_text`, `replace_text`, `update_document` (raw batchUpdate) |
 | `gsheets__` | builtin, over the Sheets REST API | `create_spreadsheet`, `update_values`, `append_values`, `delete_values` (clear), `create_sheet`, `delete_sheet`, `update_spreadsheet` (raw batchUpdate: formatting, charts…) |
 | `gslides__` | builtin, over the Slides REST API | `create_presentation`, `create_slide`, `replace_text`, `delete_slide`, `update_presentation` (raw batchUpdate) |
