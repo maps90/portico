@@ -25,7 +25,13 @@ interface Seed {
   scopeSeparator?: string;
   scopeParam?: string;
   tokenFrom?: "authed_user";
+  clientAuth?: "basic";
+  refreshUrl?: string;
+  /** Read CLIENT_ID/SECRET from this other id's env keys (one OAuth client, many apps). */
+  credsFrom?: string;
 }
+
+const GOOGLE_SCOPE = "https://www.googleapis.com/auth/";
 
 const SEEDS: Seed[] = [
   {
@@ -102,10 +108,8 @@ const SEEDS: Seed[] = [
     scopes: ["repo", "read:org", "workflow"],
   },
   {
-    // One Google connection serving five builtin providers: gdrive__* (Drive,
-    // plus Sheets/Slides reads), gdocs__*, gsheets__*, gslides__* and gcal__*. A provider
-    // binds to a connection id, so this needs one OAuth client, one consent and
-    // one stored token — not one of each per Google API.
+    // Google Drive (gdrive__*). Since the 5 Dec 2026 split, Calendar, Docs, Sheets and
+    // Slides are their own connections below, sharing this OAuth client.
     //
     // The id is the env-key segment and the /connect/<id>/callback path segment,
     // so it must match the OAuth client's registered redirect URI in Google Cloud
@@ -113,30 +117,56 @@ const SEEDS: Seed[] = [
     // /connect/google-drive/callback.
     id: "google-drive",
     category: "google",
-    description: "Drive, Docs, Sheets, Slides and Calendar.",
-    displayName: "Google Workspace (Drive, Docs, Sheets, Slides, Calendar)",
+    description: "Search, read, upload, move and share Drive files; export Docs, Sheets and Slides.",
+    displayName: "Google Drive",
     kind: "builtin",
     defaultMcpUrl: "",
     toolPrefix: "gdrive",
     authorizationUrl: "https://accounts.google.com/o/oauth2/v2/auth",
     tokenUrl: "https://oauth2.googleapis.com/token",
-    // Full read/write on the four Google services the providers call. Sheets and
-    // Slides are separate APIs no Drive scope reaches. `drive` (not drive.file) is
-    // what lets an agent edit, move and share files the user already has rather
-    // than only ones this app created; it is a *restricted* scope, which is fine
-    // for an Internal OAuth consent screen and needs Google verification otherwise.
-    //
-    // Widening scopes does not upgrade existing grants: each user must click
-    // Connect on Google Drive again to re-consent before the write tools work.
-    scopes: [
-      "https://www.googleapis.com/auth/documents",
-      "https://www.googleapis.com/auth/drive",
-      "https://www.googleapis.com/auth/spreadsheets",
-      "https://www.googleapis.com/auth/presentations",
-      // gcal__*: read and write events and calendars.
-      "https://www.googleapis.com/auth/calendar",
-    ],
+    // One scope per Google app since the 5 Dec 2026 split: connecting Calendar no
+    // longer grants Drive. `drive` (not drive.file) lets an agent work on files the
+    // user already has; it is a *restricted* scope, fine on an Internal consent screen.
+    scopes: [`${GOOGLE_SCOPE}drive`],
     authorizeParams: { access_type: "offline", prompt: "consent" },
+  },
+  // The other four Google apps: same OAuth client as google-drive (credsFrom), each
+  // its own connection, consent and scope. Each needs /connect/<id>/callback added to
+  // that client's redirect URIs in Google Cloud.
+  ...([
+    ["google-calendar", "Google Calendar", "gcal", "calendar", "Events, free/busy and calendars."],
+    ["google-docs", "Google Docs", "gdocs", "documents", "Create, read and edit Google Docs."],
+    ["google-sheets", "Google Sheets", "gsheets", "spreadsheets", "Read tabs and ranges; write, append and format sheets."],
+    ["google-slides", "Google Slides", "gslides", "presentations", "Read decks; create and edit slides."],
+  ] as const).map(([id, displayName, toolPrefix, scope, description]): Seed => ({
+    id, displayName, toolPrefix, description,
+    category: "google",
+    kind: "builtin",
+    defaultMcpUrl: "",
+    authorizationUrl: "https://accounts.google.com/o/oauth2/v2/auth",
+    tokenUrl: "https://oauth2.googleapis.com/token",
+    scopes: [`${GOOGLE_SCOPE}${scope}`],
+    authorizeParams: { access_type: "offline", prompt: "consent" },
+    credsFrom: "google-drive",
+  })),
+  {
+    // Figma REST API over OAuth (granular scopes; files:read is deprecated). The token
+    // endpoint takes client credentials as HTTP Basic only, and refresh has its own
+    // URL. Needs an OAuth app made by a Figma org admin, with redirect
+    // /connect/figma/callback.
+    id: "figma",
+    displayName: "Figma",
+    category: "design",
+    description: "Read files, frames and comments; render nodes as images; comment.",
+    kind: "builtin",
+    defaultMcpUrl: "",
+    toolPrefix: "figma",
+    authorizationUrl: "https://www.figma.com/oauth",
+    tokenUrl: "https://api.figma.com/v1/oauth/token",
+    refreshUrl: "https://api.figma.com/v1/oauth/refresh",
+    clientAuth: "basic",
+    scopes: ["current_user:read", "file_content:read", "file_comments:read", "file_comments:write"],
+    scopeSeparator: ",",
   },
   {
     // A Slack *user* token (xoxp-), served in-process by slackProvider (slack__*).
@@ -208,12 +238,14 @@ export function buildRegistry(env: Record<string, string | undefined>): Registry
         authorizationUrl: s.authorizationUrl,
         tokenUrl: s.tokenUrl,
         scopes: scopesFrom(env[envKey(s.id, "SCOPES")], s.scopes),
-        clientId: env[envKey(s.id, "CLIENT_ID")] ?? "",
-        clientSecret: env[envKey(s.id, "CLIENT_SECRET")] ?? "",
+        clientId: env[envKey(s.credsFrom ?? s.id, "CLIENT_ID")] ?? "",
+        clientSecret: env[envKey(s.credsFrom ?? s.id, "CLIENT_SECRET")] ?? "",
         ...(s.authorizeParams ? { authorizeParams: s.authorizeParams } : {}),
         ...(s.scopeSeparator ? { scopeSeparator: s.scopeSeparator } : {}),
         ...(s.scopeParam ? { scopeParam: s.scopeParam } : {}),
         ...(s.tokenFrom ? { tokenFrom: s.tokenFrom } : {}),
+        ...(s.clientAuth ? { clientAuth: s.clientAuth } : {}),
+        ...(s.refreshUrl ? { refreshUrl: s.refreshUrl } : {}),
       },
     });
   }

@@ -2,7 +2,7 @@ import type { BuiltinProvider } from "../../../ports/builtin.js";
 import { enc, fail, ok, reply, str, t } from "../google-common.js";
 
 /**
- * Google Calendar on the `google-drive` connection (one Google consent covers it).
+ * Google Calendar on its own `google-calendar` connection (scope `calendar`, since the 5 Dec 2026 split).
  *
  * Write tools carry a mutation verb (create/update/delete) so jean's approval gate
  * asks first. Invitations are NOT emailed unless the caller passes notify: true --
@@ -69,7 +69,7 @@ const EVENT_PROPS = {
 };
 
 export const googleCalendarProvider: BuiltinProvider = {
-  id: "google-drive",
+  id: "google-calendar",
   toolPrefix: "gcal",
   tools: [
     t({ name: "list_calendars", description: "List calendars the user can see, with their ids and access role.",

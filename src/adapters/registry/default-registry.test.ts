@@ -121,3 +121,49 @@ describe("slack", () => {
     expect(buildRegistry({}).get("google-drive")!.oauth.scopeSeparator).toBeUndefined();
   });
 });
+
+describe("Google split", () => {
+  const env = {
+    PORTICO_UPSTREAM_GOOGLE_DRIVE_CLIENT_ID: "gid",
+    PORTICO_UPSTREAM_GOOGLE_DRIVE_CLIENT_SECRET: "gsec",
+  };
+  const G = "https://www.googleapis.com/auth/";
+
+  it("the five Google apps share the google-drive client and each asks for one scope", () => {
+    const reg = buildRegistry(env);
+    const want: Record<string, [string, string]> = {
+      "google-drive": ["gdrive", "drive"],
+      "google-calendar": ["gcal", "calendar"],
+      "google-docs": ["gdocs", "documents"],
+      "google-sheets": ["gsheets", "spreadsheets"],
+      "google-slides": ["gslides", "presentations"],
+    };
+    for (const [id, [prefix, scope]] of Object.entries(want)) {
+      const e = reg.get(id)!;
+      expect(e.toolPrefix, id).toBe(prefix);
+      expect(e.category, id).toBe("google");
+      expect(e.oauth.scopes, id).toEqual([G + scope]);
+      expect(e.oauth.clientId, id).toBe("gid");
+      expect(e.oauth.clientSecret, id).toBe("gsec");
+      expect(e.oauth.authorizeParams?.include_granted_scopes, id).toBeUndefined();
+      expect(reg.isConfigured(id), id).toBe(true);
+    }
+  });
+});
+
+describe("figma", () => {
+  it("uses Basic client auth, its refresh URL and comma-joined granular scopes", () => {
+    const e = buildRegistry({ PORTICO_UPSTREAM_FIGMA_CLIENT_ID: "f", PORTICO_UPSTREAM_FIGMA_CLIENT_SECRET: "s" }).get("figma")!;
+    expect(e.oauth.authorizationUrl).toBe("https://www.figma.com/oauth");
+    expect(e.oauth.tokenUrl).toBe("https://api.figma.com/v1/oauth/token");
+    expect(e.oauth.refreshUrl).toBe("https://api.figma.com/v1/oauth/refresh");
+    expect(e.oauth.clientAuth).toBe("basic");
+    expect(e.oauth.scopeSeparator).toBe(",");
+    expect(e.oauth.scopes).toEqual(["current_user:read", "file_content:read", "file_comments:read", "file_comments:write"]);
+    expect(e.category).toBe("design");
+  });
+
+  it("is not configured without its env", () => {
+    expect(buildRegistry({}).isConfigured("figma")).toBe(false);
+  });
+});

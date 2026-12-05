@@ -11,10 +11,12 @@ function http(calls: any[] = []): RestClient {
 const tool = (name: string) => googleSheetsProvider.tools.find((t) => t.def.name === name)!;
 
 describe("googleSheetsProvider", () => {
-  it("rides the google-drive connection and every tool name carries a mutation verb", () => {
-    expect(googleSheetsProvider.id).toBe("google-drive");
+  it("rides its own google-sheets connection; every write tool name carries a mutation verb", () => {
+    expect(googleSheetsProvider.id).toBe("google-sheets");
     // jean's approval gate classifies MCP calls by verb; an unverbed write would run unasked.
-    for (const t of googleSheetsProvider.tools) expect(t.def.name).toMatch(/create|update|append|delete/);
+    // list_sheets/read_sheet (moved from gdrive) are the reads.
+    for (const t of googleSheetsProvider.tools.filter((t) => !["list_sheets", "read_sheet"].includes(t.def.name)))
+      expect(t.def.name).toMatch(/create|update|append|delete/);
   });
 
   it("update_values PUTs the grid with USER_ENTERED by default", async () => {

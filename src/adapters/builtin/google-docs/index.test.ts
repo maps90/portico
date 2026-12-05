@@ -1,5 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { googleDocsProvider } from "./index.js";
+import { googleDriveProvider } from "../google-drive/index.js";
 import type { RestClient } from "../../../ports/builtin.js";
 
 function http(body: unknown, calls: any[] = []): RestClient {
@@ -11,14 +12,16 @@ function http(body: unknown, calls: any[] = []): RestClient {
     delete: async (url, init) => { calls.push(["DELETE", url, init]); return { status: 204, ok: true, body: null }; },
   };
 }
-const tool = (name: string) => googleDocsProvider.tools.find((t) => t.def.name === name)!;
+// list_documents is a Drive API call, so it moved to gdrive in the 5 Dec 2026 split.
+const tool = (name: string) =>
+  [googleDocsProvider, googleDriveProvider].flatMap((p) => p.tools).find((t) => t.def.name === name)!;
 
 describe("googleDocsProvider", () => {
-  it("binds to the google-drive connection with the gdocs prefix", () => {
-    expect(googleDocsProvider.id).toBe("google-drive");
+  it("binds to its own google-docs connection with the gdocs prefix", () => {
+    expect(googleDocsProvider.id).toBe("google-docs");
     expect(googleDocsProvider.toolPrefix).toBe("gdocs");
     expect(googleDocsProvider.tools.map((t) => t.def.name).sort())
-      .toEqual(["append_text", "create_document", "get_document", "insert_text", "list_documents",
+      .toEqual(["append_text", "create_document", "get_document", "insert_text",
         "replace_text", "update_document"]);
   });
 

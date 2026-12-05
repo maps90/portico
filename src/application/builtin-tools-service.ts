@@ -9,6 +9,9 @@ export interface BuiltinDeps {
   access: AccessTokenProvider;
   makeHttp: (token: string) => RestClient;
   baseUrl: string;
+  /** Old names still served (never listed) until a date: see adapters/builtin/aliases.ts. */
+  aliases?: Record<string, { to: string; until: Date }>;
+  now?: () => Date;
 }
 
 const errorResult = (text: string): CallToolResult => ({
@@ -49,7 +52,10 @@ export class BuiltinToolsService {
   }
 
   /** Returns null when `name` is not a builtin tool, so the caller falls through to the proxy. */
-  async callTool(user: User, name: string, args: Record<string, unknown>): Promise<CallToolResult | null> {
+  async callTool(user: User, requested: string, args: Record<string, unknown>): Promise<CallToolResult | null> {
+    const alias = this.deps.aliases?.[requested];
+    const now = this.deps.now?.() ?? new Date();
+    const name = alias && now < alias.until ? alias.to : requested;
     const parsed = parseTool(name);
     if (!parsed) return null;
     const provider = this.byPrefix(parsed.prefix);
