@@ -1,5 +1,15 @@
 import { Plug } from "lucide-react";
-import { siJira, siGoogledrive, siGithub, type SimpleIcon } from "simple-icons";
+import {
+  siFigma,
+  siGithub,
+  siGooglecalendar,
+  siGoogledocs,
+  siGoogledrive,
+  siGooglesheets,
+  siGoogleslides,
+  siJira,
+  type SimpleIcon,
+} from "simple-icons";
 
 /**
  * Official brand marks (via simple-icons) rather than hand-copied approximations,
@@ -10,6 +20,11 @@ import { siJira, siGoogledrive, siGithub, type SimpleIcon } from "simple-icons";
 const BRANDS: Record<string, SimpleIcon> = {
   atlassian: siJira,
   "google-drive": siGoogledrive,
+  "google-calendar": siGooglecalendar,
+  "google-docs": siGoogledocs,
+  "google-sheets": siGooglesheets,
+  "google-slides": siGoogleslides,
+  figma: siFigma,
   github: siGithub,
 };
 

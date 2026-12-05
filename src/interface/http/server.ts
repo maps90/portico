@@ -1,3 +1,4 @@
+import { figmaProvider } from "../../adapters/builtin/figma/index.js";
 import { TOOL_ALIASES } from "../../adapters/builtin/aliases.js";
 import { existsSync } from "node:fs";
 import { dirname, resolve } from "node:path";
@@ -131,7 +132,7 @@ export function buildApp(deps: Dependencies): BuiltApp {
     baseUrl: settings.baseUrl,
   });
   const builtin = new BuiltinToolsService({
-    providers: [jiraProvider, googleDocsProvider, googleDriveProvider, googleSheetsProvider, googleSlidesProvider, googleCalendarProvider, createSlackProvider(settings.slack)],
+    providers: [jiraProvider, googleDocsProvider, googleDriveProvider, googleSheetsProvider, googleSlidesProvider, googleCalendarProvider, createSlackProvider(settings.slack), figmaProvider],
     access,
     makeHttp: (token) => bearerRestClient(token),
     baseUrl: settings.baseUrl,
