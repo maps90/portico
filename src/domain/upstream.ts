@@ -25,6 +25,10 @@ export interface UpstreamEntry {
   /** Stable id, also the env-key segment (e.g. `google-drive`). */
   id: string;
   displayName: string;
+  /** Apps-page grouping, e.g. "productivity", "dev", "google", "comms". */
+  category: string;
+  /** One line for the Apps page. */
+  description: string;
   /** Remote MCP endpoint (Streamable HTTP) this upstream is proxied from. */
   mcpUrl: string;
   /** Tool-name prefix, e.g. `gdrive` → `gdrive__search_files`. */

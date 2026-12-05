@@ -4,6 +4,9 @@ import type { TokenStore, User, UserStore } from "../../ports/identity.js";
 import type { SessionCodec } from "../../adapters/session/cookie.js";
 import type { ConnectionsService } from "../../application/connections-service.js";
 import type { IdentityService } from "../../application/identity-service.js";
+import type { AppsService } from "../../application/apps-service.js";
+import type { ToolCallLog } from "../../ports/activity.js";
+import type { TokenSummary } from "../../ports/identity.js";
 import { currentUser } from "./session.js";
 import { parseCookies, serializeCookie } from "./cookies.js";
 import { NEW_TOKEN_COOKIE } from "./identity-routes.js";
@@ -11,6 +14,8 @@ import { NEW_TOKEN_COOKIE } from "./identity-routes.js";
 export interface ApiRouteDeps {
   identity: IdentityService;
   connections: ConnectionsService;
+  apps: AppsService;
+  toolCalls: ToolCallLog;
   sessions: SessionCodec;
   users: UserStore;
   tokens: TokenStore;
@@ -31,7 +36,7 @@ export const PORTAL_HEADER = "x-portico-portal";
  * MCP clients, and letting it drive the portal would widen its blast radius.
  */
 export function registerApiRoutes(app: Express, deps: ApiRouteDeps): void {
-  const { identity, connections, sessions, users, tokens, settings } = deps;
+  const { identity, connections, apps, toolCalls, sessions, users, tokens, settings } = deps;
   const isSecure = settings.baseUrl.startsWith("https");
 
   /** Resolves the session, or writes a 401 and returns null. */
@@ -126,5 +131,121 @@ export function registerApiRoutes(app: Express, deps: ApiRouteDeps): void {
     if (!requirePortal(req, res)) return;
     const { token } = await identity.regenerateToken(user);
     res.json({ token });
+  });
+
+  // --- Apps -----------------------------------------------------------------
+
+  app.get("/api/apps", async (req: Request, res: Response) => {
+    const user = await requireUser(req, res);
+    if (!user) return;
+    res.json({ apps: await apps.list(user) });
+  });
+
+  app.get("/api/apps/:id", async (req: Request, res: Response) => {
+    const user = await requireUser(req, res);
+    if (!user) return;
+    const id = (req.params as Record<string, string>).id ?? "";
+    const detail = await apps.get(user, id);
+    if (!detail) {
+      res.status(404).json({ error: "unknown_app", app: id });
+      return;
+    }
+    res.json(detail);
+  });
+
+  // --- Agents (one named bearer token per agent) ----------------------------
+
+  const agentJson = (t: TokenSummary) => ({
+    id: t.id,
+    name: t.name,
+    createdAt: t.createdAt.toISOString(),
+    lastUsedAt: t.lastUsedAt?.toISOString() ?? null,
+    clientName: t.clientName,
+    clientVersion: t.clientVersion,
+  });
+  const agentList = async (userId: string) => (await tokens.listActive(userId)).map(agentJson);
+
+  app.get("/api/agents", async (req: Request, res: Response) => {
+    const user = await requireUser(req, res);
+    if (!user) return;
+    res.json({ endpoint: `${settings.baseUrl}/mcp`, agents: await agentList(user.id) });
+  });
+
+  app.post("/api/agents", async (req: Request, res: Response) => {
+    const user = await requireUser(req, res);
+    if (!user) return;
+    if (!requirePortal(req, res)) return;
+    const raw = (req.body as { name?: unknown } | undefined)?.name;
+    const name = typeof raw === "string" ? raw.trim() : "";
+    if (name.length < 1 || name.length > 60) {
+      res.status(400).json({ error: "invalid_name" });
+      return;
+    }
+    // Look the new token up by id: resolving it would stamp last_used_at, and a
+    // fresh agent would read "last used just now" before anything connected.
+    const { token, tokenId } = await tokens.mint(user.id, name);
+    const agent = (await tokens.listActive(user.id)).find((t) => t.id === tokenId);
+    res.json({ token, agent: agent ? agentJson(agent) : null });
+  });
+
+  app.post("/api/agents/:id/rename", async (req: Request, res: Response) => {
+    const user = await requireUser(req, res);
+    if (!user) return;
+    if (!requirePortal(req, res)) return;
+    const raw = (req.body as { name?: unknown } | undefined)?.name;
+    const name = typeof raw === "string" ? raw.trim() : "";
+    if (name.length < 1 || name.length > 60) {
+      res.status(400).json({ error: "invalid_name" });
+      return;
+    }
+    const id = (req.params as Record<string, string>).id ?? "";
+    if (!(await tokens.rename(user.id, id, name))) {
+      res.status(404).json({ error: "unknown_agent" });
+      return;
+    }
+    res.json({ agents: await agentList(user.id) });
+  });
+
+  app.post("/api/agents/:id/revoke", async (req: Request, res: Response) => {
+    const user = await requireUser(req, res);
+    if (!user) return;
+    if (!requirePortal(req, res)) return;
+    const id = (req.params as Record<string, string>).id ?? "";
+    if (!(await tokens.revokeById(user.id, id))) {
+      res.status(404).json({ error: "unknown_agent" });
+      return;
+    }
+    res.json({ agents: await agentList(user.id) });
+  });
+
+  // --- Activity -------------------------------------------------------------
+
+  const RANGES: Record<string, number> = { "24h": 1, "7d": 7, "30d": 30 };
+
+  app.get("/api/activity", async (req: Request, res: Response) => {
+    const user = await requireUser(req, res);
+    if (!user) return;
+    const q = req.query as Record<string, unknown>;
+    const str = (v: unknown) => (typeof v === "string" && v !== "" ? v : undefined);
+    const days = RANGES[str(q.range) ?? ""] ?? 7;
+    const status = q.status === "errors" ? "errors" : "all";
+    const appFilter = str(q.app);
+    const via = str(q.via);
+    const calls = await toolCalls.list(user.id, {
+      since: new Date(Date.now() - days * 86_400_000),
+      status,
+      limit: 500,
+      ...(appFilter ? { app: appFilter } : {}),
+      ...(via ? { via } : {}),
+    });
+    // Labels from ALL the user's tokens we can still see; a revoked one is gone.
+    const names = new Map((await tokens.listActive(user.id)).map((t) => [`agent:${t.id}`, t.name]));
+    res.json({
+      calls: calls.map((c) => ({
+        ...c,
+        startedAt: c.startedAt.toISOString(),
+        viaLabel: names.get(c.via) ?? (c.via.startsWith("agent:") ? "revoked agent" : c.via),
+      })),
+    });
   });
 }

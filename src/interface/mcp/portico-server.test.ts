@@ -3,7 +3,8 @@ import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import type { Server } from "@modelcontextprotocol/sdk/server/index.js";
 import type { User } from "../../ports/identity.js";
-import { buildPorticoServer, type PorticoServerDeps } from "./portico-server.js";
+import { buildPorticoServer, runLoggedTool, type PorticoServerDeps } from "./portico-server.js";
+import { InMemoryToolCallLog } from "../../adapters/memory/tool-call-log.js";
 
 const user: User = { id: "u1", issuer: "i", subject: "s", email: null, createdAt: new Date() };
 
@@ -78,5 +79,17 @@ describe("buildPorticoServer", () => {
 
     const res = await callTool(server, "atlassian__create_issue", {});
     expect((res.content as Array<{ type: string; text: string }>)[0]!.text).toBe("proxy-hit");
+  });
+
+  it("runLoggedTool logs a thrown call as failed/exception and rethrows", async () => {
+    const log = new InMemoryToolCallLog();
+    const deps = makeDeps({
+      builtin: { listTools: async () => [], callTool: async () => { throw new Error("down"); } } as any,
+    });
+    await expect(
+      runLoggedTool(user, "jira__search", {}, deps, { via: "agent:t1", log }),
+    ).rejects.toThrow("down");
+    const [e] = await log.list("u1", { since: new Date(0), status: "all", limit: 5 });
+    expect(e).toMatchObject({ tool: "jira__search", app: "jira", via: "agent:t1", status: "failed", errorCode: "exception" });
   });
 });

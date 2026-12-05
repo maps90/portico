@@ -41,6 +41,13 @@ export class BuiltinToolsService {
     return out;
   }
 
+  /** Every tool of every provider bound to `upstreamId`, namespaced, regardless of connection. */
+  toolsFor(upstreamId: string): Tool[] {
+    return this.deps.providers
+      .filter((p) => p.id === upstreamId)
+      .flatMap((p) => p.tools.map((t) => ({ ...t.def, name: namespaceTool(p.toolPrefix, t.def.name) })));
+  }
+
   /** Returns null when `name` is not a builtin tool, so the caller falls through to the proxy. */
   async callTool(user: User, name: string, args: Record<string, unknown>): Promise<CallToolResult | null> {
     const parsed = parseTool(name);

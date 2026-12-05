@@ -108,7 +108,7 @@ export function registerIdentityRoutes(app: Express, deps: IdentityRouteDeps): v
     }
 
     try {
-      const { user, token } = await identity.completeLogin(code, redirectUri);
+      const { user } = await identity.completeLogin(code, redirectUri);
       const session = await sessions.sign(user.id);
       res.setHeader("Set-Cookie", [
         serializeCookie(SESSION_COOKIE, session, {
@@ -116,12 +116,6 @@ export function registerIdentityRoutes(app: Express, deps: IdentityRouteDeps): v
           secure,
           sameSite: "Lax",
           maxAgeSeconds: 12 * 60 * 60,
-        }),
-        serializeCookie(NEW_TOKEN_COOKIE, token, {
-          httpOnly: true,
-          secure,
-          sameSite: "Lax",
-          maxAgeSeconds: NEW_TOKEN_TTL_SECONDS,
         }),
         serializeCookie(STATE_COOKIE, "", { maxAgeSeconds: 0 }),
         serializeCookie(NEXT_COOKIE, "", { maxAgeSeconds: 0 }),

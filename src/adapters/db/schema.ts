@@ -26,6 +26,9 @@ export async function ensureSchema(pool: Pool): Promise<void> {
       revoked_at    TIMESTAMPTZ
     );
 
+    ALTER TABLE tokens ADD COLUMN IF NOT EXISTS client_name TEXT;
+    ALTER TABLE tokens ADD COLUMN IF NOT EXISTS client_version TEXT;
+
     CREATE TABLE IF NOT EXISTS connections (
       user_id            UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
       upstream_id        TEXT NOT NULL,
@@ -59,5 +62,18 @@ export async function ensureSchema(pool: Pool): Promise<void> {
       expires_at     TIMESTAMPTZ,
       revoked_at     TIMESTAMPTZ
     );
+
+    CREATE TABLE IF NOT EXISTS tool_calls (
+      id           UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+      user_id      UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      via          TEXT NOT NULL,
+      tool         TEXT NOT NULL,
+      app          TEXT NOT NULL,
+      started_at   TIMESTAMPTZ NOT NULL,
+      duration_ms  INT NOT NULL,
+      status       TEXT NOT NULL,
+      error_code   TEXT
+    );
+    CREATE INDEX IF NOT EXISTS tool_calls_user_started ON tool_calls (user_id, started_at DESC);
   `);
 }

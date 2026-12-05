@@ -174,6 +174,100 @@ describe("/api (portal surface, in-memory)", () => {
     });
     expect(res.status).toBe(403);
   });
+  describe("agents", () => {
+    const post = (path: string, body: unknown, headers: Record<string, string> = portal(cookie)) =>
+      fetch(`${origin}${path}`, {
+        method: "POST",
+        headers: { ...headers, "content-type": "application/json" },
+        body: JSON.stringify(body),
+      });
+
+    it("POST /api/agents mints a named token shown once", async () => {
+      const res = await post("/api/agents", { name: "  Claude Code laptop " });
+      expect(res.status).toBe(200);
+      const { token, agent } = await res.json();
+      expect(agent.name).toBe("Claude Code laptop");
+      expect((await built.stores.tokens.resolve(token))?.id).toBe(userId);
+      const list = await (await fetch(`${origin}/api/agents`, { headers: { cookie } })).json();
+      expect(list.endpoint).toMatch(/\/mcp$/);
+      expect(list.agents.map((a: { id: string }) => a.id)).toContain(agent.id);
+      expect(JSON.stringify(list)).not.toContain(token);
+      expect(agent.lastUsedAt).toBeNull();
+    });
+
+    it("POST /api/agents without portal header → 403", async () => {
+      expect((await post("/api/agents", { name: "x" }, { cookie })).status).toBe(403);
+    });
+
+    it("POST /api/agents with empty name → 400 invalid_name", async () => {
+      const res = await post("/api/agents", { name: "   " });
+      expect(res.status).toBe(400);
+      expect((await res.json()).error).toBe("invalid_name");
+    });
+
+    it("revoke another user's agent → 404, token still resolves", async () => {
+      const other = await built.stores.users.upsertByIdentity({ issuer: "https://accounts.google.com", subject: "sub-2", email: "o@okadoc.com" });
+      const { token } = await built.stores.tokens.mint(other.id, "theirs");
+      const { tokenId } = (await built.stores.tokens.resolveToken(token))!;
+      const res = await post(`/api/agents/${tokenId}/revoke`, {});
+      expect(res.status).toBe(404);
+      expect(await built.stores.tokens.resolve(token)).not.toBeNull();
+    });
+
+    it("POST /api/agents/:id/rename renames own agent; another user's → 404; bad name → 400", async () => {
+      const { tokenId } = await built.stores.tokens.mint(userId, "login");
+      const res = await post(`/api/agents/${tokenId}/rename`, { name: "Jean" });
+      expect(res.status).toBe(200);
+      expect((await res.json()).agents.find((a: { id: string }) => a.id === tokenId).name).toBe("Jean");
+      expect((await post(`/api/agents/${tokenId}/rename`, { name: "" })).status).toBe(400);
+      const other = await built.stores.users.upsertByIdentity({ issuer: "https://accounts.google.com", subject: "sub-9", email: "z@okadoc.com" });
+      const theirs = await built.stores.tokens.mint(other.id, "theirs");
+      expect((await post(`/api/agents/${theirs.tokenId}/rename`, { name: "mine now" })).status).toBe(404);
+      expect((await post(`/api/agents/${tokenId}/rename`, { name: "x" }, { cookie })).status).toBe(403);
+    });
+
+    it("revokes own agent", async () => {
+      const { token } = await built.stores.tokens.mint(userId, "mine");
+      const { tokenId } = (await built.stores.tokens.resolveToken(token))!;
+      const res = await post(`/api/agents/${tokenId}/revoke`, {});
+      expect(res.status).toBe(200);
+      expect(await built.stores.tokens.resolve(token)).toBeNull();
+    });
+  });
+
+  describe("activity", () => {
+    it("GET /api/activity returns only own calls, newest first, with via labels", async () => {
+      const { token } = await built.stores.tokens.mint(userId, "Jean");
+      const { tokenId } = (await built.stores.tokens.resolveToken(token))!;
+      const base = { via: `agent:${tokenId}`, app: "jira", durationMs: 3, status: "ok" as const, errorCode: null };
+      await built.stores.toolCalls.record({ ...base, userId, tool: "jira__a", startedAt: new Date(Date.now() - 60_000) });
+      await built.stores.toolCalls.record({ ...base, userId, tool: "jira__b", startedAt: new Date() });
+      await built.stores.toolCalls.record({ ...base, userId: "someone-else", tool: "jira__x", startedAt: new Date() });
+      const res = await fetch(`${origin}/api/activity`, { headers: { cookie } });
+      const { calls } = await res.json();
+      expect(calls.map((c: { tool: string }) => c.tool)).toEqual(["jira__b", "jira__a"]);
+      expect(calls[0].viaLabel).toBe("Jean");
+    });
+
+    it("GET /api/activity?range=999d&status=foo → 200 with 7d/all", async () => {
+      const res = await fetch(`${origin}/api/activity?range=999d&status=foo`, { headers: { cookie } });
+      expect(res.status).toBe(200);
+      expect(Array.isArray((await res.json()).calls)).toBe(true);
+    });
+  });
+
+  describe("apps", () => {
+    it("GET /api/apps and /api/apps/:id", async () => {
+      const { apps } = await (await fetch(`${origin}/api/apps`, { headers: { cookie } })).json();
+      expect(apps.find((a: { id: string }) => a.id === "atlassian").category).toBe("productivity");
+      const detail = await (await fetch(`${origin}/api/apps/atlassian`, { headers: { cookie } })).json();
+      expect(detail.tools.length).toBeGreaterThan(0);
+      const missing = await fetch(`${origin}/api/apps/nope`, { headers: { cookie } });
+      expect(missing.status).toBe(404);
+      expect((await missing.json()).error).toBe("unknown_app");
+    });
+  });
+
 });
 
 /**
@@ -204,4 +298,5 @@ describe("portal serving", () => {
     for (const k of Object.keys(env)) delete process.env[k];
     await new Promise<void>((resolve) => server.close(() => resolve()));
   });
+
 });

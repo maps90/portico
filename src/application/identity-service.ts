@@ -22,10 +22,11 @@ export class IdentityService {
   }
 
   /**
-   * Exchange the auth code, enforce the domain allowlist, upsert the user, and
-   * mint a fresh bearer token (shown to the user once, for Jean's config).
+   * Exchange the auth code, enforce the domain allowlist and upsert the user. No
+   * token is minted: agents get named tokens from the portal's Agents page, so a
+   * sign-in no longer leaves an unused "login" token behind.
    */
-  async completeLogin(code: string, redirectUri: string): Promise<{ user: User; token: string }> {
+  async completeLogin(code: string, redirectUri: string): Promise<{ user: User }> {
     const claims = await this.deps.oidc.exchangeCode(code, redirectUri);
     assertIdentityAllowed(claims, this.deps.allowedDomains);
 
@@ -34,8 +35,7 @@ export class IdentityService {
       subject: claims.subject,
       email: claims.email,
     });
-    const { token } = await this.deps.tokens.mint(user.id, "login");
-    return { user, token };
+    return { user };
   }
 
   /**

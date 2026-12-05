@@ -31,6 +31,7 @@ class FakeGateway implements UpstreamGateway {
     return [{ name: "create_issue", description: "Create an issue", inputSchema: { type: "object" } }];
   }
   async callTool(_url: string, _t: string, name: string, args: Record<string, unknown>): Promise<CallToolResult> {
+    if (name === "boom") throw new Error("upstream down");
     return { content: [{ type: "text", text: `github ran ${name} with ${JSON.stringify(args)}` }] };
   }
 }
@@ -155,5 +156,56 @@ describe("/mcp endpoint (integration, in-memory)", () => {
     } finally {
       await client.close();
     }
+  });
+
+  describe("agents and activity", () => {
+    const tokenId = async () => {
+      const r = await built.stores.tokens.resolveToken(token);
+      return r!.tokenId;
+    };
+    const userIdOf = async () => (await built.stores.tokens.resolveToken(token))!.user.id;
+    const calls = async () =>
+      built.stores.toolCalls.list(await userIdOf(), { since: new Date(0), status: "all", limit: 50 });
+
+    it("initialize records client name and version on the token", async () => {
+      const client = new Client({ name: "test-client", version: "9.9" });
+      await client.connect(
+        new StreamableHTTPClientTransport(new URL(baseUrl), {
+          requestInit: { headers: { Authorization: `Bearer ${token}` } },
+        }),
+      );
+      await client.close();
+      const [t] = await built.stores.tokens.listActive(await userIdOf());
+      expect(t).toMatchObject({ clientName: "test-client", clientVersion: "9.9" });
+    });
+
+    it("a successful call is logged as ok with via agent:<tokenId>", async () => {
+      const client = await connect(token);
+      try {
+        await client.callTool({ name: "github__create_issue", arguments: { summary: "x" } });
+      } finally {
+        await client.close();
+      }
+      const [e] = await calls();
+      expect(e).toMatchObject({
+        tool: "github__create_issue", app: "github", via: `agent:${await tokenId()}`,
+        status: "ok", errorCode: null,
+      });
+      expect(e!.durationMs).toBeGreaterThanOrEqual(0);
+    });
+
+    it("an isError result (upstream threw) is logged as failed/tool_error, response unchanged", async () => {
+      const client = await connect(token);
+      let res;
+      try {
+        res = await client.callTool({ name: "github__boom", arguments: {} });
+      } finally {
+        await client.close();
+      }
+      expect(res.isError).toBe(true);
+      expect((res.content as Array<{ text: string }>)[0]!.text).toContain("upstream down");
+      const [e] = await calls();
+      expect(e).toMatchObject({ tool: "github__boom", status: "failed", errorCode: "tool_error" });
+    });
   });
 });
