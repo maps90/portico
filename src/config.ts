@@ -76,6 +76,9 @@ const schema = z.object({
    * Exactly "true" or "false": z.coerce.boolean() would read "false" as true.
    */
   PORTICO_SLACK_ALLOW_TOP_LEVEL_POSTS: z.enum(["true", "false"]).default("false"),
+
+  /** PKCS#8 PEM (RS256) that signs per-user tokens for Grafana/Superset. Unset = those apps off. */
+  PORTICO_INTERNAL_JWT_PRIVATE_KEY: z.string().min(1).optional(),
 });
 
 /** Where artifact bytes live. Azure Blob in production, disk locally. */
@@ -102,6 +105,8 @@ export interface Settings {
   artifact: ArtifactSettings;
   /** Guardrails for the Slack bot's writes. */
   slack: SlackPolicyConfig;
+  /** Signs per-user tokens for built-in apps (Grafana, Superset). */
+  internalJwtPrivateKey?: string;
 }
 
 const parseDomains = (raw: string | undefined): string[] =>
@@ -161,5 +166,6 @@ export function loadConfig(env: Record<string, string | undefined>): Settings {
       maxPostsPerHour: e.PORTICO_SLACK_MAX_POSTS_PER_HOUR,
       allowTopLevelPosts: e.PORTICO_SLACK_ALLOW_TOP_LEVEL_POSTS === "true",
     },
+    ...(e.PORTICO_INTERNAL_JWT_PRIVATE_KEY ? { internalJwtPrivateKey: e.PORTICO_INTERNAL_JWT_PRIVATE_KEY } : {}),
   };
 }

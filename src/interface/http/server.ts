@@ -1,3 +1,4 @@
+import { InternalJwtSigner } from "../../adapters/crypto/internal-jwt.js";
 import { figmaProvider } from "../../adapters/builtin/figma/index.js";
 import { TOOL_ALIASES } from "../../adapters/builtin/aliases.js";
 import { existsSync } from "node:fs";
@@ -104,6 +105,15 @@ export function buildApp(deps: Dependencies): BuiltApp {
   const sessions = new SessionCodec(settings.sessionSecret);
   const registry = buildRegistry(process.env);
 
+  // Signs per-user tokens for built-in apps. Built once; a bad key logs and leaves
+  // those apps without credentials rather than crashing the gateway.
+  const signer: Promise<InternalJwtSigner | null> = settings.internalJwtPrivateKey
+    ? InternalJwtSigner.fromPem(settings.internalJwtPrivateKey, settings.baseUrl).catch((err) => {
+        console.error("PORTICO_INTERNAL_JWT_PRIVATE_KEY is unusable; Grafana/Superset stay off", err);
+        return null;
+      })
+    : Promise.resolve(null);
+
   // --- application services ---
   const identity = new IdentityService({
     oidc,
@@ -148,6 +158,11 @@ export function buildApp(deps: Dependencies): BuiltApp {
 
   // --- interface ---
   registerHealth(app, pool);
+  // Public: Grafana and Superset fetch this to verify Portico's per-user tokens.
+  app.get("/.well-known/jwks.json", async (_req: Request, res: Response) => {
+    const s = await signer;
+    res.set("cache-control", "public, max-age=300").json(s ? s.jwks() : { keys: [] });
+  });
   registerIdentityRoutes(app, { identity, sessions, settings });
   registerConnectRoutes(app, { linking, sessions, users: stores.users, settings });
   registerArtifactRoutes(app, {
