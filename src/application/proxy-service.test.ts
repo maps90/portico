@@ -129,3 +129,18 @@ describe("ProxyService", () => {
     expect(gateway.calls).toEqual([]);
   });
 });
+
+describe("ProxyService — built-in proxied apps", () => {
+  it("lists and calls a configured static app with no vault row, using its shared token", async () => {
+    const ch: UpstreamEntry = { ...entry("clickhouse", "clickhouse"), auth: "static", staticToken: "S".repeat(40) };
+    const reg = new Registry(new Map([["clickhouse", ch]]));
+    const vault = new InMemoryConnectionVault();
+    const gateway = new FakeGateway();
+    const access = new AccessTokenProvider({ vault, oauthClient: new NoRefresh(), registry: reg });
+    const svc = new ProxyService({ registry: reg, vault, access, gateway, baseUrl: "https://portico" });
+    const { tools } = await svc.listTools(user);
+    expect(tools.map((t) => t.name)).toEqual(["clickhouse__create_issue"]);
+    await svc.callTool(user, "clickhouse__create_issue", {});
+    expect(gateway.calls[0]!.token).toBe("S".repeat(40));
+  });
+});

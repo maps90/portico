@@ -29,7 +29,7 @@ import { LinkingService } from "../../application/linking-service.js";
 import { AccessTokenProvider } from "../../application/access.js";
 import { ProxyService } from "../../application/proxy-service.js";
 import { BuiltinToolsService } from "../../application/builtin-tools-service.js";
-import { bearerRestClient } from "../../adapters/http/rest-client.js";
+import { bearerRestClient, headerRestClient } from "../../adapters/http/rest-client.js";
 import { ArtifactsService } from "../../application/artifacts-service.js";
 import { AppsService } from "../../application/apps-service.js";
 import type { ToolCallLog } from "../../ports/activity.js";
@@ -133,7 +133,13 @@ export function buildApp(deps: Dependencies): BuiltApp {
     oauthClient,
     baseUrl: settings.baseUrl,
   });
-  const access = new AccessTokenProvider({ vault: stores.vault, oauthClient, registry });
+  const access = new AccessTokenProvider({
+    vault: stores.vault,
+    oauthClient,
+    registry,
+    users: stores.users,
+    signer: () => signer,
+  });
   const proxy = new ProxyService({
     registry,
     vault: stores.vault,
@@ -144,7 +150,10 @@ export function buildApp(deps: Dependencies): BuiltApp {
   const builtin = new BuiltinToolsService({
     providers: [jiraProvider, googleDocsProvider, googleDriveProvider, googleSheetsProvider, googleSlidesProvider, googleCalendarProvider, createSlackProvider(settings.slack), figmaProvider],
     access,
-    makeHttp: (token) => bearerRestClient(token),
+    makeHttp: (token, upstreamId) => {
+      const header = registry.get(upstreamId)?.authHeader;
+      return header ? headerRestClient(header, token) : bearerRestClient(token);
+    },
     baseUrl: settings.baseUrl,
     aliases: TOOL_ALIASES,
   });

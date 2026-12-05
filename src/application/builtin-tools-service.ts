@@ -7,7 +7,8 @@ import { namespaceTool, parseTool } from "../domain/tool-names.js";
 export interface BuiltinDeps {
   providers: BuiltinProvider[];
   access: AccessTokenProvider;
-  makeHttp: (token: string) => RestClient;
+  /** `upstreamId` lets the caller pick the header a service expects. */
+  makeHttp: (token: string, upstreamId: string) => RestClient;
   baseUrl: string;
   /** Old names still served (never listed) until a date: see adapters/builtin/aliases.ts. */
   aliases?: Record<string, { to: string; until: Date }>;
@@ -69,6 +70,6 @@ export class BuiltinToolsService {
           `Ask the user to open ${this.connectUrl(provider.id)} to connect.`,
       );
     }
-    return tool.handle({ http: this.deps.makeHttp(fresh.accessToken), userId: user.id }, args);
+    return tool.handle({ http: this.deps.makeHttp(fresh.accessToken, provider.id), userId: user.id }, args);
   }
 }
