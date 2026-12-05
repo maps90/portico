@@ -165,4 +165,32 @@ describe("granted scopes", () => {
 
     expect(atl.missingScopes).toBeUndefined();
   });
+
+  describe("built-in apps", () => {
+    const vault = new InMemoryConnectionVault();
+    const builtIn = (configured: boolean): UpstreamEntry => ({
+      ...entry("clickhouse", false), auth: "static", kind: "proxied",
+      mcpUrl: configured ? "http://ch/mcp" : "", staticToken: configured ? "t".repeat(40) : "",
+    });
+
+    it("lists a configured built-in app as built_in with no connect URL", async () => {
+      const registry = new Registry(new Map([["clickhouse", builtIn(true)]]));
+      const s = new ConnectionsService({ registry, vault, baseUrl: "https://p" });
+      const [ch] = await s.list(user);
+      expect(ch).toMatchObject({ id: "clickhouse", state: "built_in" });
+      expect(ch!.connectUrl).toBeUndefined();
+    });
+
+    it("lists an unconfigured built-in app as unavailable", async () => {
+      const registry = new Registry(new Map([["clickhouse", builtIn(false)]]));
+      const s = new ConnectionsService({ registry, vault, baseUrl: "https://p" });
+      expect((await s.list(user))[0]!.state).toBe("unavailable");
+    });
+
+    it("disconnect on a built-in app returns false and touches nothing", async () => {
+      const registry = new Registry(new Map([["clickhouse", builtIn(true)]]));
+      const s = new ConnectionsService({ registry, vault, baseUrl: "https://p" });
+      expect(await s.disconnect(user, "clickhouse")).toBe(false);
+    });
+  });
 });

@@ -24,7 +24,7 @@ export function Home(): JSX.Element {
   const attention = (apps ?? []).filter(
     (a) => a.state === "expired" || (a.state === "connected" && a.missingScopes?.length),
   );
-  const connected = (apps ?? []).filter((a) => a.state === "connected").length;
+  const connected = (apps ?? []).filter((a) => a.state === "connected" || a.state === "built_in").length;
 
   return (
     <>

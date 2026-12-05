@@ -45,6 +45,12 @@ describe("portal SPA routes", () => {
     }
   });
 
+  it("GET /.well-known/jwks.json is public and empty without a signing key", async () => {
+    const res = await fetch(`${origin}/.well-known/jwks.json`);
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ keys: [] });
+  });
+
   it("GET /api/nope is 404 JSON, GET /visual/<random> is not index.html", async () => {
     const api = await fetch(`${origin}/api/nope`);
     expect(api.status).toBe(404);

@@ -1,6 +1,8 @@
 import type { Connection, ConnectionVault } from "../ports/connections.js";
 import type { UpstreamOAuthClient } from "../ports/oauth.js";
 import type { Registry } from "../domain/upstream.js";
+import type { UserStore } from "../ports/identity.js";
+import { InternalJwtSigner } from "../adapters/crypto/internal-jwt.js";
 
 export interface AccessDeps {
   vault: ConnectionVault;
@@ -8,6 +10,9 @@ export interface AccessDeps {
   registry: Registry;
   /** Refresh this many ms before expiry. */
   skewMs?: number;
+  /** Needed for portico-jwt apps: the viewer's email goes into the token. */
+  users?: UserStore;
+  signer?: () => Promise<InternalJwtSigner | null>;
 }
 
 /**
@@ -23,6 +28,10 @@ export class AccessTokenProvider {
   }
 
   async getFresh(userId: string, upstreamId: string): Promise<Connection | null> {
+    const entry = this.deps.registry.get(upstreamId);
+    if (entry?.auth === "static" || entry?.auth === "portico-jwt") {
+      return this.builtIn(userId, upstreamId);
+    }
     const conn = await this.deps.vault.get(userId, upstreamId);
     if (!conn || conn.status !== "active") return null;
 
@@ -30,7 +39,6 @@ export class AccessTokenProvider {
       conn.expiresAt !== null && conn.expiresAt.getTime() - Date.now() <= this.skewMs;
     if (!expiringSoon) return conn;
 
-    const entry = this.deps.registry.get(upstreamId);
     if (!entry || !conn.refreshToken) {
       await this.markExpired(conn);
       return null;
@@ -52,6 +60,25 @@ export class AccessTokenProvider {
       await this.markExpired(conn);
       return null;
     }
+  }
+
+  /**
+   * Built-in apps have no stored grant: the credential is made per call. A synthetic
+   * active connection keeps every caller (builtin tools, proxy) unchanged.
+   */
+  private async builtIn(userId: string, upstreamId: string): Promise<Connection | null> {
+    const entry = this.deps.registry.get(upstreamId)!;
+    if (!this.deps.registry.isConfigured(upstreamId)) return null;
+    const synthetic = (accessToken: string, expiresAt: Date | null): Connection => ({
+      userId, upstreamId, accessToken, refreshToken: null, expiresAt, scopes: [], status: "active",
+    });
+    if (entry.auth === "static") return synthetic(entry.staticToken!, null);
+
+    const signer = await this.deps.signer?.();
+    const user = await this.deps.users?.getById(userId);
+    if (!signer || !user?.email) return null;
+    const token = await signer.sign(user.email, upstreamId);
+    return synthetic(token, new Date(Date.now() + InternalJwtSigner.ttlSeconds * 1000));
   }
 
   private async markExpired(conn: Connection): Promise<void> {

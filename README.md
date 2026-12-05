@@ -53,6 +53,9 @@ on Jira. `make` on its own lists every target.
 | `PORTICO_SLACK_MAX_POSTS_PER_HOUR` | Optional. Posts per portico user per rolling hour, default `20`. Kept in memory, so it is **per instance**. |
 | `PORTICO_UPSTREAM_GOOGLE_DRIVE_CLIENT_ID` / `_SECRET` | Google Cloud Console → Credentials → OAuth client ID (Web application). Redirect URIs: `/connect/<id>/callback` for **each** Google app — `google-drive`, `google-calendar`, `google-docs`, `google-sheets`, `google-slides` (e.g. `http://localhost:8080/connect/google-calendar/callback`). All five apps use this one client. Enable the Drive, **Sheets**, **Slides**, Docs and **Calendar** APIs, and keep the consent screen **Internal** (the `drive` scope is restricted) — Sheets and Slides are separate services, and without them a spreadsheet or deck stays unreadable no matter what Drive grants. |
 | `PORTICO_UPSTREAM_FIGMA_CLIENT_ID` / `_SECRET` | figma.com/developers → your apps → create an OAuth app (a Figma org admin). Redirect URL: `https://<host>/connect/figma/callback`. Scopes: `current_user:read`, `file_content:read`, `file_comments:read`, `file_comments:write`. Unset = Figma shows *Not configured*. |
+| `PORTICO_INTERNAL_JWT_PRIVATE_KEY` | Optional. PKCS#8 RSA key (`openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:2048`) that signs 5-minute per-user tokens for Grafana and Superset; public half at `/.well-known/jwks.json`. A single line with literal `\n` works. Can act as any existing Grafana/Superset user: guard it like an admin credential. |
+| `PORTICO_UPSTREAM_GRAFANA_URL` / `_SUPERSET_MCP_URL` / `_CLICKHOUSE_MCP_URL` | Optional. In-cluster URLs of the built-in apps. |
+| `PORTICO_UPSTREAM_CLICKHOUSE_TOKEN` | Optional. The `mcp-clickhouse` bearer (shared read-only account). |
 
 `make setup` generates `PORTICO_ENCRYPTION_KEY` and `PORTICO_SESSION_SECRET` for you.
 GitHub follows the same `PORTICO_UPSTREAM_<ID>_*` pattern and simply shows as
@@ -69,6 +72,9 @@ GitHub follows the same `PORTICO_UPSTREAM_<ID>_*` pattern and simply shows as
 | `gslides__` | builtin, over the Slides REST API (`google-slides`, scope `presentations`) | reads: `read_presentation`; writes: `create_presentation`, `create_slide`, `replace_text`, `delete_slide`, `update_presentation` (raw batchUpdate) |
 | `gcal__` | builtin, over the Calendar REST API (`google-calendar`, scope `calendar`) | `list_calendars`, `list_events`, `get_event`, `find_free_busy`, `create_event`, `update_event`, `delete_event`, `create_calendar`; invites are emailed only with `notify: true` |
 | `figma__` | builtin, over the Figma REST API (`figma`, OAuth) | `get_me`, `get_file` (depth 2 by default), `get_nodes`, `get_images` (render URLs), `list_comments`, `create_comment`. `file` takes a figma.com URL or a key |
+| `grafana__` | builtin, over Grafana's HTTP API, **as the viewer** (built-in) | `search_dashboards`, `get_dashboard` (panels + their queries), `list_datasources`, `query_prometheus`, `query_loki`, `list_alert_rules`, `list_firing_alerts` — all reads |
+| `superset__` | proxied to `superset-mcp`, **as the viewer** (built-in) | whatever Superset's MCP lets that user do (their own permissions and RLS) |
+| `clickhouse__` | proxied to `mcp-clickhouse`, shared read-only account (built-in) | read-only SQL on the reporting marts |
 | `slack__` | builtin, over the Slack Web API, **as a bot**, send-only | `reply`, `react` — every write passes the [Slack guardrails](#slack-guardrails) first |
 | `github__` | proxied to GitHub's hosted MCP | whatever that server advertises — **unconfigured by default, so no tools appear** |
 
@@ -79,6 +85,14 @@ an existing all-scopes `google-drive` grant is copied to each app whose scope it
 (`adapters/db/migrate-google-split.ts`), so nobody loses tools on deploy. The old names
 `gdrive__list_sheets`, `gdrive__read_sheet`, `gdrive__read_presentation` and
 `gdocs__list_documents` still work, unlisted, until 4 Jan 2027 (`adapters/builtin/aliases.ts`).
+
+**Built-in apps** (Grafana, Superset, ClickHouse) need no Connect: every signed-in member
+has them, shown as *Built-in* on Apps. Grafana and Superset run **as the person**: Portico
+signs a 5-minute RS256 token for their email (`aud` = the service, `iss` = Portico's base
+URL) and the service verifies it against `/.well-known/jwks.json`, so each person sees only
+what their own Grafana/Superset account allows. Someone who never signed in to Grafana
+gets a message telling them to do so once. ClickHouse has no per-person users, so it is
+one shared read-only account limited to the reporting marts.
 
 Two limits worth knowing before you hit them:
 

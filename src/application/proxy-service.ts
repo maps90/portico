@@ -41,7 +41,12 @@ export class ProxyService {
   }
 
   async listTools(user: User): Promise<AggregatedTools> {
-    const conns = await this.deps.vault.list(user.id);
+    // Built-in proxied apps (Superset, ClickHouse) have no vault row: add them.
+    const builtInIds = this.deps.registry
+      .list()
+      .filter((e) => (e.auth === "static" || e.auth === "portico-jwt") && e.kind === "proxied")
+      .map((e) => ({ upstreamId: e.id }));
+    const conns = [...(await this.deps.vault.list(user.id)), ...builtInIds];
     const out: Tool[] = [];
     const errors: AggregatedTools["errors"] = [];
 

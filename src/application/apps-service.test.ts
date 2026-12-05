@@ -32,8 +32,8 @@ describe("AppsService", () => {
   it("lists every registry entry with category and toolCount for builtin apps even when not connected", async () => {
     const apps = await built.apps.list(user);
     expect(apps.map((a) => a.id).sort()).toEqual([
-      "atlassian", "figma", "github", "google-calendar", "google-docs", "google-drive",
-      "google-sheets", "google-slides", "slack",
+      "atlassian", "clickhouse", "figma", "github", "google-calendar", "google-docs", "google-drive",
+      "google-sheets", "google-slides", "grafana", "slack", "superset",
     ]);
     const atl = apps.find((a) => a.id === "atlassian")!;
     expect(atl).toMatchObject({ category: "productivity", state: "not_connected", kind: "builtin" });
@@ -50,5 +50,22 @@ describe("AppsService", () => {
 
   it("get unknown id → null", async () => {
     expect(await built.apps.get(user, "nope")).toBeNull();
+  });
+
+  it("a built-in proxied app whose server can't be reached has toolCount null, not 0", async () => {
+    Object.assign(process.env, env, {
+      PORTICO_UPSTREAM_CLICKHOUSE_MCP_URL: "http://127.0.0.1:9/mcp",
+      PORTICO_UPSTREAM_CLICKHOUSE_TOKEN: "t".repeat(40),
+    });
+    const b = buildApp({
+      settings: loadConfig(process.env), pool: null,
+      overrides: { gateway: { listTools: async () => { throw new Error("down"); }, callTool: async () => ({ content: [] }) } as any },
+    });
+    delete process.env.PORTICO_UPSTREAM_CLICKHOUSE_MCP_URL;
+    delete process.env.PORTICO_UPSTREAM_CLICKHOUSE_TOKEN;
+    const u = await b.stores.users.upsertByIdentity({ issuer: "i", subject: "s9", email: "c@okadoc.com" });
+    const ch = (await b.apps.list(u)).find((a) => a.id === "clickhouse")!;
+    expect(ch.state).toBe("built_in");
+    expect(ch.toolCount).toBeNull();
   });
 });

@@ -61,6 +61,8 @@ function porticoTools(deps: PorticoServerDeps): PorticoTool[] {
         const entry = list.find((c) => c.id === service);
         if (!entry) return text(`Unknown service '${service}'. Available: ${list.map((c) => c.id).join(", ")}`);
         if (entry.state === "unavailable") return text(`Service '${service}' is not configured on this Portico instance.`);
+        if (entry.state === "built_in")
+          return text(`'${service}' needs no connect: every signed-in member has it. Its tools are already available.`);
         const missing = entry.missingScopes?.length
           ? ` It is missing ${entry.missingScopes.join(", ")}; reconnecting is how you grant them.`
           : "";

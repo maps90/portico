@@ -167,3 +167,39 @@ describe("figma", () => {
     expect(buildRegistry({}).isConfigured("figma")).toBe(false);
   });
 });
+
+describe("built-in apps (no Connect step)", () => {
+  const KEY = { PORTICO_INTERNAL_JWT_PRIVATE_KEY: "-----BEGIN PRIVATE KEY-----x" };
+  const URLS = {
+    PORTICO_UPSTREAM_GRAFANA_URL: "http://grafana-service.observability.svc.cluster.local:3000",
+    PORTICO_UPSTREAM_SUPERSET_MCP_URL: "http://superset-mcp.superset.svc.cluster.local:5008/mcp",
+    PORTICO_UPSTREAM_CLICKHOUSE_MCP_URL: "http://mcp-clickhouse.clickhouse.svc.cluster.local:8000/mcp",
+    PORTICO_UPSTREAM_CLICKHOUSE_TOKEN: "t".repeat(40),
+  };
+
+  it("declares grafana (builtin, jwt), superset (proxied, jwt) and clickhouse (proxied, static)", () => {
+    const reg = buildRegistry({ ...KEY, ...URLS });
+    expect(reg.get("grafana")).toMatchObject({
+      kind: "builtin", auth: "portico-jwt", toolPrefix: "grafana", category: "observability",
+      apiUrl: URLS.PORTICO_UPSTREAM_GRAFANA_URL, authHeader: "X-Portico-JWT",
+    });
+    expect(reg.get("superset")).toMatchObject({ kind: "proxied", auth: "portico-jwt", toolPrefix: "superset", category: "data", mcpUrl: URLS.PORTICO_UPSTREAM_SUPERSET_MCP_URL });
+    expect(reg.get("clickhouse")).toMatchObject({ kind: "proxied", auth: "static", toolPrefix: "clickhouse", category: "data", staticToken: "t".repeat(40) });
+    for (const id of ["grafana", "superset", "clickhouse"]) expect(reg.isConfigured(id), id).toBe(true);
+  });
+
+  it("is not configured without its URL, the signing key (jwt) or the token (static)", () => {
+    const noKey = buildRegistry(URLS);
+    expect(noKey.isConfigured("grafana")).toBe(false);
+    expect(noKey.isConfigured("superset")).toBe(false);
+    expect(noKey.isConfigured("clickhouse")).toBe(true);
+    const noUrls = buildRegistry(KEY);
+    for (const id of ["grafana", "superset", "clickhouse"]) expect(noUrls.isConfigured(id), id).toBe(false);
+    const { PORTICO_UPSTREAM_CLICKHOUSE_TOKEN: _t, ...noToken } = URLS;
+    expect(buildRegistry({ ...KEY, ...noToken }).isConfigured("clickhouse")).toBe(false);
+  });
+
+  it("oauth apps keep auth: oauth", () => {
+    expect(buildRegistry({}).get("atlassian")!.auth).toBe("oauth");
+  });
+});
