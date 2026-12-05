@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { NavLink, Outlet, useLocation } from "react-router-dom";
-import { Activity, Bot, Home, LayoutGrid, LogOut, Menu, X } from "lucide-react";
+import { Activity, Bot, Home, LayoutGrid, LayoutTemplate, LogOut, Menu, X } from "lucide-react";
 import { Brand } from "./components/Brand.js";
 import { ThemeToggle } from "./components/ThemeToggle.js";
 import { Banner, type BannerKind } from "./components/Banner.js";
@@ -10,6 +10,7 @@ const NAV = [
   { to: "/", label: "Home", icon: Home, end: true },
   { to: "/apps", label: "Apps", icon: LayoutGrid, end: false },
   { to: "/agents", label: "Agents", icon: Bot, end: false },
+  { to: "/spaces", label: "Spaces", icon: LayoutTemplate, end: false },
   { to: "/activity", label: "Activity", icon: Activity, end: false },
 ];
 
@@ -120,7 +121,12 @@ export function Layout(): JSX.Element {
         </div>
       ) : null}
 
-      <main className="mx-auto w-full max-w-5xl px-4 pb-16 pt-6 md:px-8 md:pt-10">
+      <main
+        className={`mx-auto w-full px-4 pb-16 pt-6 md:px-8 md:pt-10 ${
+          // A Space is an app: give it the whole width.
+          location.pathname.startsWith("/s/") ? "max-w-none pb-6 md:pt-6" : "max-w-5xl"
+        }`}
+      >
         {notice ? (
           <Banner kind={notice.kind} message={notice.message} onDismiss={() => setNotice(null)} />
         ) : null}

@@ -11,6 +11,7 @@ import type { ProxyService } from "../../application/proxy-service.js";
 import type { BuiltinToolsService } from "../../application/builtin-tools-service.js";
 import type { ArtifactsService } from "../../application/artifacts-service.js";
 import type { ToolCallLog } from "../../ports/activity.js";
+import { SpaceError, type SpacesService } from "../../application/spaces-service.js";
 import { parseTool } from "../../domain/tool-names.js";
 
 export interface PorticoServerDeps {
@@ -18,6 +19,8 @@ export interface PorticoServerDeps {
   proxy: ProxyService;
   builtin: BuiltinToolsService;
   artifacts: ArtifactsService;
+  /** Absent in unit tests that don't need Spaces. */
+  spaces?: SpacesService;
 }
 
 const text = (value: unknown): CallToolResult => ({
@@ -29,6 +32,100 @@ const text = (value: unknown): CallToolResult => ({
 interface PorticoTool {
   def: Tool;
   handle: (user: User, args: Record<string, unknown>) => Promise<CallToolResult>;
+}
+
+const SPACE_GUIDE =
+  "A Space is a live HTML app every signed-in Okadoc member can open at the returned URL. " +
+  "It runs AS THE PERSON VIEWING IT: each viewer approves the declared tools once (reads " +
+  "'Always allow' by default, writes 'Ask first'), then the page can call them with their " +
+  "own connections. In the page:\n" +
+  '  <script src="/vendor/portico-space-1.0.0.js"></script>\n' +
+  "  const res = await portico.call(\"jira__search\", { jql: \"project = SRE\" }); // the tool's MCP result\n" +
+  "  const data = await portico.json(\"grafana__list_datasources\");          // first text block, JSON-parsed\n" +
+  "portico.call rejects with an Error whose .code is e.g. 'not_connected' text, 'denied' (viewer said no), " +
+  "'space_changed' (reload). Only tools listed in `tools` can be called. The page cannot reach the " +
+  "network any other way: no fetch, no CDN; charts via /vendor/echarts-5.6.0.min.js and " +
+  "/vendor/mermaid-11.4.1.min.js, as for publish_html. Keep it one self-contained HTML document.";
+
+function spaceTools(spaces: SpacesService): PorticoTool[] {
+  const guard = async (fn: () => Promise<CallToolResult>): Promise<CallToolResult> => {
+    try {
+      return await fn();
+    } catch (err) {
+      if (err instanceof SpaceError) return { content: [{ type: "text", text: err.message }], isError: true };
+      throw err;
+    }
+  };
+  const toolsArg = {
+    type: "array", items: { type: "string" },
+    description: "namespaced tools the page calls, e.g. [\"jira__search\", \"grafana__query_prometheus\"]. Max 50; no portico__*",
+  };
+  return [
+    {
+      def: {
+        name: "portico__publish_space",
+        description: "Publish a new Space (a live app for every Okadoc member). " + SPACE_GUIDE,
+        inputSchema: { type: "object", properties: {
+          title: { type: "string" }, description: { type: "string", description: "one or two sentences for the gallery" },
+          html: { type: "string", description: "the full HTML document" }, tools: toolsArg,
+          slug: { type: "string", description: "optional URL name, a-z 0-9 -; derived from the title when omitted" },
+        }, required: ["title", "html", "tools"] },
+      },
+      handle: (user, a) => guard(async () => {
+        const r = await spaces.publish(user, {
+          title: String(a.title ?? ""), html: String(a.html ?? ""),
+          tools: Array.isArray(a.tools) ? a.tools.map(String) : [],
+          ...(typeof a.description === "string" ? { description: a.description } : {}),
+          ...(typeof a.slug === "string" ? { slug: a.slug } : {}),
+        });
+        return text(`Published Space v${r.version}. Share this URL (Okadoc members only):\n${r.url}`);
+      }),
+    },
+    {
+      def: {
+        name: "portico__update_space",
+        description: "Update a Space you own: new html, title, description and/or tools. Viewers keep their " +
+          "approvals; tools you add must be approved by each viewer before they run.",
+        inputSchema: { type: "object", properties: {
+          slug: { type: "string" }, html: { type: "string" }, title: { type: "string" },
+          description: { type: "string" }, tools: toolsArg,
+        }, required: ["slug"] },
+      },
+      handle: (user, a) => guard(async () => {
+        const r = await spaces.update(user, String(a.slug ?? ""), {
+          ...(typeof a.html === "string" ? { html: a.html } : {}),
+          ...(typeof a.title === "string" ? { title: a.title } : {}),
+          ...(typeof a.description === "string" ? { description: a.description } : {}),
+          ...(Array.isArray(a.tools) ? { tools: a.tools.map(String) } : {}),
+        });
+        return text(`Updated to v${r.version}: ${r.url}`);
+      }),
+    },
+    {
+      def: {
+        name: "portico__list_spaces",
+        description: "List Spaces: all, only yours (mine), or other people's (shared). Optional search text.",
+        inputSchema: { type: "object", properties: {
+          filter: { type: "string", enum: ["all", "mine", "shared"] }, q: { type: "string" },
+        } },
+      },
+      handle: async (user, a) => {
+        const filter = a.filter === "mine" || a.filter === "shared" ? a.filter : "all";
+        const list = await spaces.list(user, { filter, ...(typeof a.q === "string" ? { q: a.q } : {}) });
+        return text(list.map((s) => ({ slug: s.slug, title: s.title, description: s.description, owner: s.ownerEmail,
+          url: spaces.url(s.slug), updatedAt: s.updatedAt, favorites: s.favorites })));
+      },
+    },
+    {
+      def: {
+        name: "portico__delete_space",
+        description: "Delete a Space you own. Its URL stops working for everyone.",
+        inputSchema: { type: "object", properties: { slug: { type: "string" } }, required: ["slug"] },
+      },
+      handle: async (user, a) =>
+        text((await spaces.remove(user, String(a.slug ?? ""))) ? "Deleted." : "No such Space of yours."),
+    },
+  ];
 }
 
 /** The `portico__*` management tools, defined as raw MCP tool specs + handlers. */
@@ -127,6 +224,7 @@ function porticoTools(deps: PorticoServerDeps): PorticoTool[] {
         return text(`Published. Share this login-gated URL:\n${url}`);
       },
     },
+    ...(deps.spaces ? spaceTools(deps.spaces) : []),
     {
       def: {
         name: "portico__list_artifacts",

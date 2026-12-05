@@ -53,6 +53,10 @@ export function artifactCsp(origin: string): string {
     "img-src data: blob:",
     "font-src data:",
     "connect-src 'none'",
+    // Sandboxed by its own policy as well as by the shell's iframe attribute, so a
+    // browser that never sends Sec-Fetch-Dest (the top-level redirect's signal) still
+    // renders it on an opaque origin, never on Portico's.
+    "sandbox allow-scripts",
     "base-uri 'none'",
     "form-action 'none'",
     // NOT 'none' — that would block our own shell from framing this document.

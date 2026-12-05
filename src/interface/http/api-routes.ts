@@ -39,32 +39,7 @@ export function registerApiRoutes(app: Express, deps: ApiRouteDeps): void {
   const { identity, connections, apps, toolCalls, sessions, users, tokens, settings } = deps;
   const isSecure = settings.baseUrl.startsWith("https");
 
-  /** Resolves the session, or writes a 401 and returns null. */
-  const requireUser = async (req: Request, res: Response): Promise<User | null> => {
-    const user = await currentUser(req, sessions, users);
-    if (!user) {
-      res.status(401).json({ error: "not_signed_in", loginUrl: "/login" });
-      return null;
-    }
-    return user;
-  };
-
-  // In `make dev` the portal is served by Vite on its own origin and proxies here,
-  // so its origin is trusted too; in production the two are the same string.
-  const allowedOrigins = new Set([settings.baseUrl, settings.portalUrl]);
-
-  /** True when the request carries the portal header and a trusted `Origin`. */
-  const isPortalRequest = (req: Request): boolean => {
-    if (req.get(PORTAL_HEADER) !== "1") return false;
-    const origin = req.get("origin");
-    return origin === undefined || allowedOrigins.has(origin);
-  };
-
-  const requirePortal = (req: Request, res: Response): boolean => {
-    if (isPortalRequest(req)) return true;
-    res.status(403).json({ error: "forbidden" });
-    return false;
-  };
+  const { requireUser, requirePortal } = portalGuards({ sessions, users, settings });
 
   /**
    * Claims the token minted during login, exactly once. The login callback parked it
@@ -244,8 +219,50 @@ export function registerApiRoutes(app: Express, deps: ApiRouteDeps): void {
       calls: calls.map((c) => ({
         ...c,
         startedAt: c.startedAt.toISOString(),
-        viaLabel: names.get(c.via) ?? (c.via.startsWith("agent:") ? "revoked agent" : c.via),
+        viaLabel:
+          names.get(c.via) ??
+          (c.via.startsWith("agent:") ? "revoked agent" : c.via.startsWith("space:") ? `Space: ${c.via.slice(6)}` : c.via),
       })),
     });
   });
+}
+
+/**
+ * The two checks every portal route makes: a signed-in session, and (for anything
+ * that changes state) the portal header from a trusted Origin. Shared with the
+ * Spaces routes so they cannot drift apart.
+ */
+export function portalGuards(deps: { sessions: SessionCodec; users: UserStore; settings: Settings }): {
+  requireUser: (req: Request, res: Response) => Promise<User | null>;
+  requirePortal: (req: Request, res: Response) => boolean;
+} {
+  const { sessions, users, settings } = deps;
+  /** Resolves the session, or writes a 401 and returns null. */
+  const requireUser = async (req: Request, res: Response): Promise<User | null> => {
+    const user = await currentUser(req, sessions, users);
+    if (!user) {
+      res.status(401).json({ error: "not_signed_in", loginUrl: "/login" });
+      return null;
+    }
+    return user;
+  };
+
+  // In `make dev` the portal is served by Vite on its own origin and proxies here,
+  // so its origin is trusted too; in production the two are the same string.
+  const allowedOrigins = new Set([settings.baseUrl, settings.portalUrl]);
+
+  /** True when the request carries the portal header and a trusted `Origin`. */
+  const isPortalRequest = (req: Request): boolean => {
+    if (req.get(PORTAL_HEADER) !== "1") return false;
+    const origin = req.get("origin");
+    return origin === undefined || allowedOrigins.has(origin);
+  };
+
+  const requirePortal = (req: Request, res: Response): boolean => {
+    if (isPortalRequest(req)) return true;
+    res.status(403).json({ error: "forbidden" });
+    return false;
+  };
+
+  return { requireUser, requirePortal };
 }

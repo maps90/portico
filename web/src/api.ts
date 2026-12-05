@@ -19,6 +19,7 @@ export type ConnectionState = "connected" | "expired" | "not_connected" | "unava
 export interface AppSummary {
   id: string;
   displayName: string;
+  toolPrefix: string;
   description: string;
   category: string;
   kind: "proxied" | "builtin";
@@ -69,6 +70,43 @@ export interface ActivityParams {
   status?: "all" | "errors";
   app?: string;
   via?: string;
+}
+
+export type ApprovalMode = "allow" | "ask";
+
+export interface SpaceCard {
+  slug: string;
+  title: string;
+  description: string;
+  ownerEmail: string | null;
+  mine: boolean;
+  createdAt: string;
+  updatedAt: string;
+  isNew: boolean;
+  favorites: number;
+  favorited: boolean;
+  lastOpenedAt: string | null;
+}
+
+export interface SpaceTool {
+  name: string;
+  app: string;
+  access: "read" | "write";
+  mode: ApprovalMode | null;
+  previousMode: ApprovalMode | null;
+}
+
+export interface SpaceDetail extends SpaceCard {
+  version: number;
+  tools: SpaceTool[];
+  needsApproval: boolean;
+}
+
+/** A refused Space call: `error` is the server's code (needs_confirmation, space_changed, …). */
+export class SpaceCallError extends Error {
+  constructor(public readonly code: string, message: string) {
+    super(message);
+  }
 }
 
 export interface Connection {
@@ -153,6 +191,46 @@ export const api = {
       Object.entries(params).filter((e): e is [string, string] => typeof e[1] === "string" && e[1] !== ""),
     );
     return request<{ calls: ToolCall[] }>(`/api/activity?${q}`).then((r) => r.calls);
+  },
+
+  spaces: (filter: "all" | "mine" | "shared" = "all", q = "") =>
+    request<{ spaces: SpaceCard[] }>(`/api/spaces?${new URLSearchParams({ filter, ...(q ? { q } : {}) })}`).then(
+      (r) => r.spaces,
+    ),
+
+  space: (slug: string) => request<SpaceDetail>(`/api/spaces/${encodeURIComponent(slug)}`),
+
+  approveSpace: (slug: string, modes: Record<string, ApprovalMode>) =>
+    request<SpaceDetail>(`/api/spaces/${encodeURIComponent(slug)}/approve`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ modes }),
+    }),
+
+  favoriteSpace: (slug: string, on: boolean) =>
+    request<{ ok: true }>(`/api/spaces/${encodeURIComponent(slug)}/favorite`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ on }),
+    }),
+
+  openSpace: (slug: string) =>
+    request<{ ok: true }>(`/api/spaces/${encodeURIComponent(slug)}/open`, { method: "POST" }),
+
+  deleteSpace: (slug: string) =>
+    request<{ ok: true }>(`/api/spaces/${encodeURIComponent(slug)}/delete`, { method: "POST" }),
+
+  /** Runs a Space's tool as the viewer. Throws SpaceCallError with the server's refusal code. */
+  callSpaceTool: async (slug: string, body: { tool: string; args: unknown; version: number; confirmed: boolean }) => {
+    const res = await fetch(`/api/spaces/${encodeURIComponent(slug)}/call`, {
+      method: "POST",
+      headers: { "x-portico-portal": "1", "content-type": "application/json" },
+      body: JSON.stringify(body),
+    });
+    if (res.status === 401) throw new NotSignedIn();
+    const json = (await res.json().catch(() => ({}))) as { result?: unknown; error?: string; message?: string };
+    if (!res.ok) throw new SpaceCallError(json.error ?? `http_${res.status}`, json.message ?? json.error ?? "call failed");
+    return json.result;
   },
 
   /** Mints a new bearer token and revokes the old ones. Returned once, never again. */

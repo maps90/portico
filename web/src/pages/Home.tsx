@@ -1,7 +1,8 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { ArrowRight, CircleAlert, CircleCheck, KeyRound } from "lucide-react";
-import { api, type AppSummary, type ToolCall } from "../api.js";
+import { api, type AppSummary, type SpaceCard, type ToolCall } from "../api.js";
+import { SpaceCardView } from "../components/SpaceCardView.js";
 import { PageHeader } from "../Layout.js";
 import { ServiceLogo } from "../components/ServiceLogo.js";
 import { useSession } from "../session.js";
@@ -12,9 +13,11 @@ export function Home(): JSX.Element {
   const { me, newToken } = useSession();
   const [apps, setApps] = useState<AppSummary[] | null>(null);
   const [failures, setFailures] = useState<ToolCall[] | null>(null);
+  const [spaces, setSpaces] = useState<SpaceCard[]>([]);
 
   useEffect(() => {
     void api.apps().then(setApps).catch(() => setApps([]));
+    void api.spaces().then(setSpaces).catch(() => setSpaces([]));
     void api
       .activity({ range: "24h", status: "errors" })
       .then((c) => setFailures(c.slice(0, 5)))
@@ -52,6 +55,38 @@ export function Home(): JSX.Element {
           </Link>
         </section>
       ) : null}
+
+      {(() => {
+        // Favourites first, then the most recently opened; at most six.
+        const mineToShow = [
+          ...spaces.filter((s) => s.favorited),
+          ...spaces
+            .filter((s) => !s.favorited && s.lastOpenedAt)
+            .sort((a, b) => (b.lastOpenedAt ?? "").localeCompare(a.lastOpenedAt ?? "")),
+        ].slice(0, 6);
+        return mineToShow.length ? (
+          <section className="mb-4">
+            <div className="mb-3 flex items-center justify-between">
+              <h2 className="text-[15px] font-semibold">Your Spaces</h2>
+              <Link to="/spaces" className="text-[13px] text-fg-muted">
+                All Spaces
+              </Link>
+            </div>
+            <ul className="grid list-none gap-3 p-0 sm:grid-cols-2 lg:grid-cols-3">
+              {mineToShow.map((s) => (
+                <SpaceCardView
+                  key={s.slug}
+                  space={s}
+                  onFavorite={(on) => {
+                    setSpaces((l) => l.map((x) => (x.slug === s.slug ? { ...x, favorited: on, favorites: x.favorites + (on ? 1 : -1) } : x)));
+                    void api.favoriteSpace(s.slug, on).catch(() => undefined);
+                  }}
+                />
+              ))}
+            </ul>
+          </section>
+        ) : null;
+      })()}
 
       <section className="card">
         <h2 className="text-[15px] font-semibold">Needs attention</h2>

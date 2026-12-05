@@ -4,6 +4,8 @@ interface Props {
   open: boolean;
   title: string;
   body: string;
+  /** Optional preformatted text shown in full, scrollable (e.g. exact arguments). */
+  detail?: string;
   confirmLabel: string;
   onConfirm: () => void;
   onCancel: () => void;
@@ -18,6 +20,7 @@ export function ConfirmDialog({
   open,
   title,
   body,
+  detail,
   confirmLabel,
   onConfirm,
   onCancel,
@@ -43,7 +46,12 @@ export function ConfirmDialog({
       <h3 id="confirm-title" className="mb-2 text-base font-semibold">
         {title}
       </h3>
-      <p className="mb-6 text-sm text-fg-muted">{body}</p>
+      <p className={`${detail ? "mb-3" : "mb-6"} text-sm text-fg-muted`}>{body}</p>
+      {detail ? (
+        <pre className="mb-6 max-h-64 overflow-auto whitespace-pre-wrap break-all rounded-lg border border-line bg-surface-2 p-3 font-mono text-xs">
+          {detail}
+        </pre>
+      ) : null}
 
       <div className="flex justify-end gap-2">
         <button type="button" className="btn btn-outline btn-sm" onClick={onCancel}>
