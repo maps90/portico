@@ -1,19 +1,20 @@
 /*
- * Portico Spaces client. Loaded by a Space page:  <script src="/vendor/portico-space.js"></script>
+ * Portico Spaces client. Loaded by a Space page:  <script src="/vendor/portico-space-1.0.0.js"></script>
  *
- * The page runs in an opaque-origin sandbox with no network. portico.call() asks the
- * parent page (Portico's trusted shell) to run a tool as the person viewing the Space;
- * the shell checks the tool is declared and approved (asking the viewer for "Ask first"
- * tools) and posts the result back. Nothing here holds a credential.
+ * The page runs in an opaque-origin sandbox with no network. portico.call() asks
+ * Portico's trusted shell (the parent page) to run a tool as the person viewing the
+ * Space. Calls travel over a private MessageChannel port the shell hands this page on
+ * its first load; nothing else (another window, a page this frame navigates to) can
+ * use it. Calls made before the port arrives wait for it. Nothing here holds a credential.
  */
 (function () {
   "use strict";
   var seq = 0;
   var pending = new Map();
+  var port = null;
+  var queued = [];
 
-  window.addEventListener("message", function (event) {
-    // Only the shell (our parent) answers calls.
-    if (event.source !== window.parent) return;
+  function onResult(event) {
     var m = event.data;
     if (!m || m.type !== "portico:result" || !pending.has(m.id)) return;
     var p = pending.get(m.id);
@@ -25,6 +26,16 @@
       err.code = m.error || "error";
       p.reject(err);
     }
+  }
+
+  window.addEventListener("message", function (event) {
+    if (port || event.source !== window.parent) return;
+    var m = event.data;
+    if (!m || m.type !== "portico:port" || !event.ports || !event.ports[0]) return;
+    port = event.ports[0];
+    port.onmessage = onResult;
+    queued.forEach(function (msg) { port.postMessage(msg); });
+    queued = [];
   });
 
   /** First text block of an MCP tool result. */
@@ -38,7 +49,9 @@
     return new Promise(function (resolve, reject) {
       var id = ++seq;
       pending.set(id, { resolve: resolve, reject: reject });
-      window.parent.postMessage({ type: "portico:call", id: id, tool: String(tool), args: args || {} }, "*");
+      var msg = { type: "portico:call", id: id, tool: String(tool), args: args || {} };
+      if (port) port.postMessage(msg);
+      else queued.push(msg);
     }).then(function (result) {
       if (result && result.isError) {
         var err = new Error(text(result) || "tool error");

@@ -48,7 +48,10 @@ export function SpaceView(): JSX.Element {
   const [changed, setChanged] = useState(false);
   const [ask, setAsk] = useState<AskRequest | null>(null);
   const [deleting, setDeleting] = useState(false);
+  const [navigatedAway, setNavigatedAway] = useState(false);
   const frame = useRef<HTMLIFrameElement>(null);
+  const port = useRef<MessagePort | null>(null);
+  const loads = useRef(0);
   const askQueue = useRef<AskRequest[]>([]);
 
   const load = useCallback(async () => {
@@ -79,25 +82,26 @@ export function SpaceView(): JSX.Element {
       }),
     [nextAsk],
   );
-  const answer = (allowed: boolean) => {
-    const current = askQueue.current.shift();
-    current?.resolve(allowed);
+  // Answers only the request it was shown for. ConfirmDialog also fires onCancel when
+  // it closes after Allow; without this check that would deny the NEXT queued request.
+  const answer = (req: AskRequest | null, allowed: boolean) => {
+    if (!req || askQueue.current[0] !== req) return;
+    askQueue.current.shift();
+    req.resolve(allowed);
     nextAsk();
   };
 
-  // The bridge.
+  // The bridge: one private MessageChannel per Space load. Its other end goes to the
+  // frame once, on its first load; a page the frame navigates to never gets it.
+  const handlerRef = useRef<(msg: Partial<CallMsg>) => void>(() => undefined);
   useEffect(() => {
     if (!space || space.needsApproval) return;
     const tools = new Map(space.tools.map((t) => [t.name, t]));
 
     const reply = (id: number, payload: Record<string, unknown>) =>
-      // "*" is required: the sandboxed frame's origin is opaque ("null"). The
-      // recipient is pinned by sending to that frame's own window only.
-      frame.current?.contentWindow?.postMessage({ type: "portico:result", id, ...payload }, "*");
+      port.current?.postMessage({ type: "portico:result", id, ...payload });
 
-    const onMessage = async (event: MessageEvent) => {
-      if (!frame.current || event.source !== frame.current.contentWindow) return;
-      const msg = event.data as Partial<CallMsg>;
+    handlerRef.current = async (msg: Partial<CallMsg>) => {
       if (!msg || msg.type !== "portico:call" || typeof msg.id !== "number" || typeof msg.tool !== "string") return;
       const id = msg.id;
       const args = msg.args && typeof msg.args === "object" && !Array.isArray(msg.args) ? msg.args : {};
@@ -119,9 +123,34 @@ export function SpaceView(): JSX.Element {
         reply(id, { ok: false, error: code, message: err instanceof Error ? err.message : String(err) });
       }
     };
-    window.addEventListener("message", onMessage);
-    return () => window.removeEventListener("message", onMessage);
   }, [space, slug, confirm]);
+
+  const onFrameLoad = () => {
+    loads.current += 1;
+    if (loads.current > 1) {
+      // The Space navigated its own frame (to another page or site). Whatever loaded
+      // now is not the Space the viewer approved: cut the bridge and remove the frame.
+      port.current?.close();
+      port.current = null;
+      setNavigatedAway(true);
+      return;
+    }
+    const channel = new MessageChannel();
+    port.current = channel.port1;
+    channel.port1.onmessage = (e) => handlerRef.current(e.data as Partial<CallMsg>);
+    // "*" because the sandboxed frame's origin is opaque; the port is the secret.
+    frame.current?.contentWindow?.postMessage({ type: "portico:port" }, "*", [channel.port2]);
+  };
+
+  // A new version (reload) starts a new frame and a new channel.
+  useEffect(() => {
+    loads.current = 0;
+    setNavigatedAway(false);
+    return () => {
+      port.current?.close();
+      port.current = null;
+    };
+  }, [space?.version, space?.needsApproval]);
 
   const toggleFavorite = () => {
     if (!space) return;
@@ -209,6 +238,17 @@ export function SpaceView(): JSX.Element {
             setReviewing(false);
           }}
         />
+      ) : navigatedAway ? (
+        <section className="card flex items-start gap-3 border-warn-line bg-warn-soft text-sm text-warn">
+          <CircleAlert size={16} className="mt-0.5 shrink-0" aria-hidden="true" />
+          <div>
+            <p className="font-medium">This Space tried to leave its page, so Portico stopped it.</p>
+            <p className="mt-1">
+              A Space may not navigate to other pages or sites. Its tools are disconnected. Tell the owner (
+              {space.mine ? "you" : space.ownerEmail}) if this is unexpected.
+            </p>
+          </div>
+        </section>
       ) : (
         <iframe
           ref={frame}
@@ -216,6 +256,7 @@ export function SpaceView(): JSX.Element {
           title={space.title}
           src={`/s/${encodeURIComponent(slug)}/raw?v=${space.version}`}
           sandbox="allow-scripts"
+          onLoad={onFrameLoad}
           className="min-h-[70dvh] w-full flex-1 rounded-card border border-line bg-white"
         />
       )}
@@ -223,15 +264,11 @@ export function SpaceView(): JSX.Element {
       <ConfirmDialog
         open={ask !== null}
         title={ask ? `Allow “${space.title}” to run ${ask.tool.name}?` : ""}
-        body={
-          ask
-            ? `This ${ask.tool.access === "write" ? "changes something" : "reads data"} in ${ask.tool.app}, as you. ` +
-              `Arguments: ${JSON.stringify(ask.args).slice(0, 400)}`
-            : ""
-        }
+        body={ask ? `This ${ask.tool.access === "write" ? "changes something" : "reads data"} in ${ask.tool.app}, as you. Everything it will send:` : ""}
+        detail={ask ? JSON.stringify(ask.args, null, 2) : undefined}
         confirmLabel="Allow once"
-        onConfirm={() => answer(true)}
-        onCancel={() => answer(false)}
+        onConfirm={() => answer(ask, true)}
+        onCancel={() => answer(ask, false)}
       />
       <ConfirmDialog
         open={deleting}
@@ -266,7 +303,9 @@ function ApprovalScreen({
   onApproved: (next: SpaceDetail) => void;
 }): JSX.Element {
   const [modes, setModes] = useState<Record<string, ApprovalMode>>(() =>
-    Object.fromEntries(space.tools.map((t) => [t.name, t.mode ?? (t.access === "read" ? "allow" : "ask")])),
+    Object.fromEntries(
+      space.tools.map((t) => [t.name, t.mode ?? t.previousMode ?? (t.access === "read" ? "allow" : "ask")]),
+    ),
   );
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -311,7 +350,9 @@ function ApprovalScreen({
       <h2 className="text-[15px] font-semibold">This Space runs as you</h2>
       <p className="mt-1 text-[13px] text-fg-muted">
         It uses your own connections. Choose what it may do: <b>Always allow</b> runs without asking;{" "}
-        <b>Ask first</b> asks you every time. If the owner adds tools later, you are asked again for those.
+        <b>Ask first</b> asks you every time. If the owner changes the Space, you are asked again. Its owner
+        wrote this page, so anything you let it read, they could make it show or send elsewhere: only allow
+        what you would share with them.
       </p>
       <label className="mt-3 flex items-center justify-end gap-2 text-[13px]">
         Allow all
@@ -352,7 +393,7 @@ function ApprovalScreen({
                   <span className={`badge ${t.access === "write" ? "badge-expired" : ""}`}>
                     {t.access === "write" ? "Writes" : "Reads"}
                   </span>
-                  {t.mode === null && space.tools.some((x) => x.mode !== null) ? (
+                  {t.mode === null && t.previousMode === null && space.tools.some((x) => x.previousMode !== null) ? (
                     <span className="badge">new</span>
                   ) : null}
                   <div role="radiogroup" aria-label={`${t.name} permission`} className="flex rounded-lg border border-line p-0.5">

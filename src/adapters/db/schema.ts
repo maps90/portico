@@ -116,5 +116,11 @@ export async function ensureSchema(pool: Pool): Promise<void> {
       approved_at  TIMESTAMPTZ NOT NULL DEFAULT now(),
       PRIMARY KEY (user_id, space_id, tool)
     );
+
+    CREATE TABLE IF NOT EXISTS portico_migrations (
+      name    TEXT PRIMARY KEY,
+      ran_at  TIMESTAMPTZ NOT NULL DEFAULT now()
+    );
+    ALTER TABLE space_approvals ADD COLUMN IF NOT EXISTS approved_version INT NOT NULL DEFAULT 0;
   `);
 }

@@ -94,20 +94,28 @@ describe("SpacesService", () => {
       await expect(svc.authorize(ben, slug, "grafana__list_datasources", 1, true)).rejects.toMatchObject({ code: "not_declared" });
       await svc.update(ana, slug, { html: HTML });
       await expect(svc.authorize(ben, slug, "jira__search", 1, false)).rejects.toMatchObject({ code: "space_changed" });
-      await expect(svc.authorize(ben, slug, "jira__search", 2, false)).resolves.toBeUndefined();
     });
 
-    it("approvals survive an update, but a tool added later needs its own approval", async () => {
+    it("any update asks again (previous choices pre-filled); a tool added later is new", async () => {
       const { slug } = await publish();
       await svc.approve(ben, slug, { jira__search: "allow" });
-      await svc.update(ana, slug, { tools: ["jira__search", "slack__reply"] });
+      await svc.update(ana, slug, { html: HTML + "<p>changed</p>", tools: ["jira__search", "slack__reply"] });
       const state = await svc.get(ben, slug);
       expect(state.needsApproval).toBe(true);
       expect(state.tools).toEqual([
-        { name: "jira__search", app: "jira", access: "read", mode: "allow" },
-        { name: "slack__reply", app: "slack", access: "write", mode: null },
+        { name: "jira__search", app: "jira", access: "read", mode: null, previousMode: "allow" },
+        { name: "slack__reply", app: "slack", access: "write", mode: null, previousMode: null },
       ]);
-      await expect(svc.authorize(ben, slug, "slack__reply", 2, true)).rejects.toMatchObject({ code: "needs_approval" });
+      await expect(svc.authorize(ben, slug, "jira__search", 2, false)).rejects.toMatchObject({ code: "needs_approval" });
+      await svc.approve(ben, slug, { jira__search: "allow", slack__reply: "ask" });
+      await expect(svc.authorize(ben, slug, "jira__search", 2, false)).resolves.toBeUndefined();
+    });
+
+    it("an HTML-only update also asks again", async () => {
+      const { slug } = await publish();
+      await svc.approve(ben, slug, { jira__search: "allow" });
+      await svc.update(ana, slug, { html: HTML + "<script>evil()</script>" });
+      await expect(svc.authorize(ben, slug, "jira__search", 2, false)).rejects.toMatchObject({ code: "needs_approval" });
     });
 
     it("approve ignores tools the Space does not declare", async () => {

@@ -90,17 +90,18 @@ export class PostgresSpaceStore implements SpaceStore {
       `SELECT space_id, opened_at FROM space_opens WHERE user_id = $1`, [userId]);
     return new Map(rows.map((r) => [r.space_id, r.opened_at]));
   }
-  async approvals(userId: string, spaceId: string): Promise<Map<string, ApprovalMode>> {
-    const { rows } = await this.pool.query<{ tool: string; mode: ApprovalMode }>(
-      `SELECT tool, mode FROM space_approvals WHERE user_id = $1 AND space_id = $2`, [userId, spaceId]);
-    return new Map(rows.map((r) => [r.tool, r.mode]));
+  async approvals(userId: string, spaceId: string): Promise<Map<string, { mode: ApprovalMode; version: number }>> {
+    const { rows } = await this.pool.query<{ tool: string; mode: ApprovalMode; approved_version: number }>(
+      `SELECT tool, mode, approved_version FROM space_approvals WHERE user_id = $1 AND space_id = $2`, [userId, spaceId]);
+    return new Map(rows.map((r) => [r.tool, { mode: r.mode, version: r.approved_version }]));
   }
-  async setApprovals(userId: string, spaceId: string, modes: Record<string, ApprovalMode>): Promise<void> {
+  async setApprovals(userId: string, spaceId: string, modes: Record<string, ApprovalMode>, version: number): Promise<void> {
     for (const [tool, mode] of Object.entries(modes)) {
       await this.pool.query(
-        `INSERT INTO space_approvals (user_id, space_id, tool, mode, approved_at) VALUES ($1, $2, $3, $4, now())
-         ON CONFLICT (user_id, space_id, tool) DO UPDATE SET mode = $4, approved_at = now()`,
-        [userId, spaceId, tool, mode]);
+        `INSERT INTO space_approvals (user_id, space_id, tool, mode, approved_version, approved_at)
+         VALUES ($1, $2, $3, $4, $5, now())
+         ON CONFLICT (user_id, space_id, tool) DO UPDATE SET mode = $4, approved_version = $5, approved_at = now()`,
+        [userId, spaceId, tool, mode, version]);
     }
   }
 }

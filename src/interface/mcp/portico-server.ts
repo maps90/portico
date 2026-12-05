@@ -39,7 +39,7 @@ const SPACE_GUIDE =
   "It runs AS THE PERSON VIEWING IT: each viewer approves the declared tools once (reads " +
   "'Always allow' by default, writes 'Ask first'), then the page can call them with their " +
   "own connections. In the page:\n" +
-  '  <script src="/vendor/portico-space.js"></script>\n' +
+  '  <script src="/vendor/portico-space-1.0.0.js"></script>\n' +
   "  const res = await portico.call(\"jira__search\", { jql: \"project = SRE\" }); // the tool's MCP result\n" +
   "  const data = await portico.json(\"grafana__list_datasources\");          // first text block, JSON-parsed\n" +
   "portico.call rejects with an Error whose .code is e.g. 'not_connected' text, 'denied' (viewer said no), " +

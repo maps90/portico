@@ -4,7 +4,7 @@ export class InMemorySpaceStore implements SpaceStore {
   private readonly spaces = new Map<string, Space>();
   private readonly favorites = new Map<string, Set<string>>();
   private readonly opens = new Map<string, Map<string, Date>>();
-  private readonly approvalsByKey = new Map<string, Map<string, ApprovalMode>>();
+  private readonly approvalsByKey = new Map<string, Map<string, { mode: ApprovalMode; version: number }>>();
 
   async save(space: Space): Promise<void> {
     this.spaces.set(space.id, { ...space, tools: [...space.tools] });
@@ -45,13 +45,13 @@ export class InMemorySpaceStore implements SpaceStore {
   async opensOf(userId: string): Promise<Map<string, Date>> {
     return new Map(this.opens.get(userId) ?? []);
   }
-  async approvals(userId: string, spaceId: string): Promise<Map<string, ApprovalMode>> {
+  async approvals(userId: string, spaceId: string): Promise<Map<string, { mode: ApprovalMode; version: number }>> {
     return new Map(this.approvalsByKey.get(`${userId}:${spaceId}`) ?? []);
   }
-  async setApprovals(userId: string, spaceId: string, modes: Record<string, ApprovalMode>): Promise<void> {
+  async setApprovals(userId: string, spaceId: string, modes: Record<string, ApprovalMode>, version: number): Promise<void> {
     const key = `${userId}:${spaceId}`;
-    const m = this.approvalsByKey.get(key) ?? new Map<string, ApprovalMode>();
-    for (const [tool, mode] of Object.entries(modes)) m.set(tool, mode);
+    const m = this.approvalsByKey.get(key) ?? new Map<string, { mode: ApprovalMode; version: number }>();
+    for (const [tool, mode] of Object.entries(modes)) m.set(tool, { mode, version });
     this.approvalsByKey.set(key, m);
   }
 }

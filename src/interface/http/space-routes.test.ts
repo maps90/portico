@@ -143,6 +143,8 @@ describe("Spaces over HTTP and MCP", () => {
     const raw = await fetch(`${origin}/s/${slug}/raw`, { headers: { cookie: benCookie, "sec-fetch-dest": "iframe" } });
     expect(raw.status).toBe(200);
     expect(raw.headers.get("content-security-policy")).toContain("connect-src 'none'");
+    // Sandboxed by its own CSP too, so a browser without Sec-Fetch-Dest still can't run it on our origin.
+    expect(raw.headers.get("content-security-policy")).toContain("sandbox allow-scripts");
     expect(await raw.text()).toBe(HTML);
     const top = await fetch(`${origin}/s/${slug}/raw`, { headers: { cookie: benCookie, "sec-fetch-dest": "document" }, redirect: "manual" });
     expect(top.status).toBe(302);

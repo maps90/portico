@@ -63,8 +63,10 @@ export interface SpaceTool {
   name: string;
   app: string;
   access: "read" | "write";
-  /** The viewer's approval, or null when they have not approved this tool. */
+  /** The viewer's approval for the CURRENT version, or null when they must approve. */
   mode: ApprovalMode | null;
+  /** What they chose for an earlier version, to pre-fill the screen; null if never. */
+  previousMode: ApprovalMode | null;
 }
 
 export interface SpaceDetail extends SpaceCard {
@@ -246,12 +248,17 @@ export class SpacesService {
     const space = await this.load(slug);
     const card = (await this.cards(user, [space])).get(space.id)!;
     const approvals = await this.deps.store.approvals(user.id, space.id);
-    const tools = space.tools.map((name) => ({
-      name,
-      app: parseTool(name)?.prefix ?? "",
-      access: classifyTool(name),
-      mode: approvals.get(name) ?? null,
-    }));
+    const tools = space.tools.map((name) => {
+      const a = approvals.get(name);
+      const current = a && a.version === space.version ? a.mode : null;
+      return {
+        name,
+        app: parseTool(name)?.prefix ?? "",
+        access: classifyTool(name),
+        mode: current,
+        previousMode: current ? null : a?.mode ?? null,
+      };
+    });
     return { ...card, version: space.version, tools, needsApproval: tools.some((t) => t.mode === null) };
   }
 
@@ -273,7 +280,7 @@ export class SpacesService {
     for (const [tool, mode] of Object.entries(modes)) {
       if (declared.has(tool) && (mode === "allow" || mode === "ask")) clean[tool] = mode;
     }
-    await this.deps.store.setApprovals(user.id, space.id, clean);
+    await this.deps.store.setApprovals(user.id, space.id, clean, space.version);
   }
 
   /**
@@ -287,8 +294,11 @@ export class SpacesService {
       throw new SpaceError("space_changed", "This Space changed since you opened it. Reload to see the new version.");
     }
     if (!space.tools.includes(tool)) throw new SpaceError("not_declared", `This Space does not declare '${tool}'`);
-    const mode = (await this.deps.store.approvals(user.id, space.id)).get(tool);
-    if (!mode) throw new SpaceError("needs_approval", `You have not approved '${tool}' for this Space`);
+    // Approvals hold for the version they were given for only. A Space whose HTML
+    // changed is a different program: it asks again (workbench does the same).
+    const a = (await this.deps.store.approvals(user.id, space.id)).get(tool);
+    const mode = a && a.version === space.version ? a.mode : null;
+    if (!mode) throw new SpaceError("needs_approval", `You have not approved '${tool}' for this version of the Space`);
     if (mode === "ask" && !confirmed) throw new SpaceError("needs_confirmation", `'${tool}' asks first`);
   }
 

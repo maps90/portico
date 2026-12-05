@@ -33,7 +33,7 @@ A unified **MCP gateway** + **HTML artifact host**. One token, every service.
   (*Always allow* or *Ask first*; reads default to allow, writes to ask), and tools added
   later need their own approval. The page runs in the same `sandbox="allow-scripts"`
   opaque-origin frame and no-egress CSP as visuals; its only way out is
-  `portico.call(tool, args)` (`/vendor/portico-space.js`), a `postMessage` to Portico's
+  `portico.call(tool, args)` (`/vendor/portico-space-1.0.0.js`), a `postMessage` to Portico's
   trusted shell. The shell asks for *Ask first* tools in its own dialog, then calls
   `POST /api/spaces/<slug>/call`, which re-checks that the tool is declared and approved,
   confirmed when needed, and that the version hasn't changed, before running it through

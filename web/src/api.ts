@@ -93,6 +93,7 @@ export interface SpaceTool {
   app: string;
   access: "read" | "write";
   mode: ApprovalMode | null;
+  previousMode: ApprovalMode | null;
 }
 
 export interface SpaceDetail extends SpaceCard {

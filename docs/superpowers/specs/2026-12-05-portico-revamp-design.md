@@ -143,7 +143,7 @@ Portico tool names it may call. A Space cannot call `portico__*` management tool
 updated time, heart, and the frame. The frame loads `/s/:slug/raw` with
 `sandbox="allow-scripts"` (never `allow-same-origin`) and the existing artifact CSP
 (`connect-src 'none'`). Vendored ECharts and Mermaid stay available, plus a new
-`/vendor/portico-space.js`:
+`/vendor/portico-space-1.0.0.js`:
 
 ```js
 const rows = await portico.call("grafana__query_prometheus", { expr: "up", range: "1h" });
@@ -169,10 +169,19 @@ logs it to Activity with `via = space:<slug>`. The call endpoint requires same-o
 way that adds tools): the shell lists every declared tool grouped by app, with Reads/Writes
 badges and each app's connection status (Connect link if not connected). Per tool: **Always
 allow** or **Ask first**; per app and global "Allow all" toggles. Defaults: reads Always
-allow, writes Ask first. Approve saves; Cancel leaves. A version change that only edits HTML
-keeps approvals; any added tool re-asks for the new tools only. (Workbench re-asks on any
-change; Portico re-asks when the tool list grows, because HTML-only edits can't widen what
-the Space can do.)
+allow, writes Ask first. Approve saves; Cancel leaves. **Any** new version asks every viewer again, with their previous choices pre-filled
+(the workbench rule). *Changed during build, 5 Dec 2026:* the first design kept approvals
+across HTML-only edits, but review showed a frame can always navigate itself, so an
+approved read-only Space could be turned into one that leaks what it reads with no new
+prompt. Re-asking on every change keeps that visible. The approval screen also says
+plainly that the Space's owner wrote the page, so anything it may read it could show or
+send elsewhere.
+
+**Bridge hardening (from review):** calls travel over a private `MessageChannel` port the
+shell hands the frame on its first load; any later load (the Space navigating away) tears
+the Space down. The raw document's CSP also carries `sandbox allow-scripts`, so it is
+opaque-origin even where `Sec-Fetch-Dest` is missing. The client library is
+`/vendor/portico-space-1.0.0.js` (versioned name: `/vendor` is cached immutably).
 
 **Gallery** `/spaces`: search, All / Mine / Shared with me ("shared with me" = everyone
 else's, since every Space is visible to every member), Recently opened, hearts with counts,

@@ -37,6 +37,7 @@ export interface SpaceStore {
   recordOpen(userId: string, spaceId: string, at: Date): Promise<void>;
   opensOf(userId: string): Promise<Map<string, Date>>;
 
-  approvals(userId: string, spaceId: string): Promise<Map<string, ApprovalMode>>;
-  setApprovals(userId: string, spaceId: string, modes: Record<string, ApprovalMode>): Promise<void>;
+  /** The viewer's choices, each with the Space version it was made for. */
+  approvals(userId: string, spaceId: string): Promise<Map<string, { mode: ApprovalMode; version: number }>>;
+  setApprovals(userId: string, spaceId: string, modes: Record<string, ApprovalMode>, version: number): Promise<void>;
 }

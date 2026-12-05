@@ -33,3 +33,7 @@ permits no external origin at all — these bytes are same-origin and deployed w
 
 Both libraries load with a plain classic `<script src="...">` tag — neither requires
 `type="module"`.
+
+## portico-space-<version>.js
+
+The Spaces client library (ours, not vendored). `/vendor` is served `immutable` for a year, so **any change to it ships under a new file name** (bump the version) and the `portico__publish_space` description and README point at the new name; an edited file under the old name stays cached in browsers.
