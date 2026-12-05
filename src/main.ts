@@ -2,6 +2,7 @@ import pg from "pg";
 import { loadConfig } from "./config.js";
 import { buildApp, startActivityPruner } from "./interface/http/server.js";
 import { ensureSchema } from "./adapters/db/schema.js";
+import { migrateGoogleSplit } from "./adapters/db/migrate-google-split.js";
 
 /**
  * Process entry point. Loads config, opens the Postgres pool, and starts the
@@ -14,6 +15,8 @@ async function main(): Promise<void> {
   if (settings.databaseUrl) {
     pool = new pg.Pool({ connectionString: settings.databaseUrl });
     await ensureSchema(pool);
+    const copied = await migrateGoogleSplit(pool);
+    if (copied) console.log(`google split: copied ${copied} grant(s) to the new Google apps`);
     console.log("portico using Postgres store");
   } else {
     console.warn("portico PORTICO_DATABASE_URL unset — using in-memory stores (non-persistent)");
