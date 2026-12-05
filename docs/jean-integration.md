@@ -86,6 +86,10 @@ for all Jean users — everyone then shares that account's connected services. P
 it in Jean's config/env and return it from `current_portico_token()`. Migrate to
 per-user tokens when you need per-person authorization.
 
+Mint that token on the portal's **Agents** page with **Add agent** (name it "Jean"),
+not by rotating your own: Jean then shows up as its own agent, its calls are labelled
+"Jean" on the Activity page, and it can be revoked without breaking your other clients.
+
 ## Connecting a service (the UX)
 
 1. User asks Jean to do something needing, say, Jira.

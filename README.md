@@ -8,8 +8,15 @@ A unified **MCP gateway** + **HTML artifact host**. One token, every service.
   service you've linked. portico holds each user's per-service OAuth tokens
   server-side, AES-256-GCM encrypted, and proxies calls through — linking a new
   service does not change your token.
-- **Portal** — a React page at `/`: your token, and a Connect/Disconnect button per
-  service.
+- **Portal** — a React sidebar app at `/`:
+  - **Home**: services that need reconnecting and failed calls from the last 24 h.
+  - **Apps** (`/apps`, `/apps/<id>`): every service, its status, and its tools with a
+    Reads/Writes badge (a mutation verb in the tool name means Writes).
+  - **Agents** (`/agents`): one named token per agent (Claude Code, Jean, a script), a
+    copyable MCP config, the client name/version each token last connected with, and
+    revoke one or all. Raw tokens are shown once; only hashes are stored.
+  - **Activity** (`/activity`): your own tool calls — tool, agent, duration, status.
+    **Arguments and results are never stored.** Kept 30 days, pruned at boot and daily.
 - **Visual host** — publish rich HTML (reports, dashboards, charts, diagrams) and get back
   a login-gated URL at `/visual/<id>`. **JavaScript runs**: ECharts and Mermaid are vendored
   same-origin under `/vendor/`. The page is framed with `sandbox="allow-scripts"` on an
