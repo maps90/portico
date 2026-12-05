@@ -10,6 +10,8 @@ import type { ConnectionsService } from "../../application/connections-service.j
 import type { ProxyService } from "../../application/proxy-service.js";
 import type { BuiltinToolsService } from "../../application/builtin-tools-service.js";
 import type { ArtifactsService } from "../../application/artifacts-service.js";
+import type { ToolCallLog } from "../../ports/activity.js";
+import { parseTool } from "../../domain/tool-names.js";
 
 export interface PorticoServerDeps {
   connections: ConnectionsService;
@@ -168,7 +170,71 @@ function porticoTools(deps: PorticoServerDeps): PorticoTool[] {
  * Portico management tools with the user's namespaced upstream tools; `tools/call`
  * dispatches Portico tools locally and routes everything else to the proxy.
  */
-export async function buildPorticoServer(user: User, deps: PorticoServerDeps): Promise<Server> {
+/** Who is calling and where to log it. Absent = no logging (unit tests). */
+export interface CallContext {
+  /** "agent:<tokenId>" or (stage 4) "space:<slug>". */
+  via: string;
+  log: ToolCallLog;
+  now?: () => number;
+}
+
+/** local portico__* → builtin → proxy, unlogged. */
+async function dispatch(
+  user: User,
+  name: string,
+  args: Record<string, unknown>,
+  deps: PorticoServerDeps,
+): Promise<CallToolResult> {
+  const local = porticoTools(deps).find((t) => t.def.name === name);
+  if (local) return local.handle(user, args);
+  const builtinResult = await deps.builtin.callTool(user, name, args);
+  if (builtinResult) return builtinResult;
+  return deps.proxy.callTool(user, name, args);
+}
+
+/**
+ * Runs a tool as `user` and records it in Activity: no arguments, no results, only
+ * timing and outcome. A logging failure is warned about and never changes the
+ * response; a thrown call is logged, then rethrown so the caller sees what it saw before.
+ */
+export async function runLoggedTool(
+  user: User,
+  name: string,
+  args: Record<string, unknown>,
+  deps: PorticoServerDeps,
+  ctx?: CallContext,
+): Promise<CallToolResult> {
+  if (!ctx) return dispatch(user, name, args, deps);
+  const now = ctx.now ?? Date.now;
+  const started = now();
+  const write = (status: "ok" | "failed", errorCode: "tool_error" | "exception" | null) =>
+    ctx.log
+      .record({
+        userId: user.id,
+        via: ctx.via,
+        tool: name,
+        app: parseTool(name)?.prefix ?? "portico",
+        startedAt: new Date(started),
+        durationMs: Math.max(0, Math.round(now() - started)),
+        status,
+        errorCode,
+      })
+      .catch((err) => console.warn("activity log write failed", err));
+  try {
+    const result = await dispatch(user, name, args, deps);
+    await write(result.isError ? "failed" : "ok", result.isError ? "tool_error" : null);
+    return result;
+  } catch (err) {
+    await write("failed", "exception");
+    throw err;
+  }
+}
+
+export async function buildPorticoServer(
+  user: User,
+  deps: PorticoServerDeps,
+  ctx?: CallContext,
+): Promise<Server> {
   const server = new Server(
     { name: "portico", version: "0.1.0" },
     {
@@ -178,7 +244,6 @@ export async function buildPorticoServer(user: User, deps: PorticoServerDeps): P
     },
   );
   const locals = porticoTools(deps);
-  const localByName = new Map(locals.map((t) => [t.def.name, t] as const));
 
   server.setRequestHandler(ListToolsRequestSchema, async () => {
     const builtin = await deps.builtin.listTools(user);
@@ -191,11 +256,7 @@ export async function buildPorticoServer(user: User, deps: PorticoServerDeps): P
 
   server.setRequestHandler(CallToolRequestSchema, async (req) => {
     const { name, arguments: args } = req.params;
-    const local = localByName.get(name);
-    if (local) return local.handle(user, args ?? {});
-    const builtinResult = await deps.builtin.callTool(user, name, args ?? {});
-    if (builtinResult) return builtinResult;
-    return deps.proxy.callTool(user, name, args ?? {});
+    return runLoggedTool(user, name, args ?? {}, deps, ctx);
   });
 
   return server;

@@ -156,6 +156,7 @@ export function buildApp(deps: Dependencies): BuiltApp {
   });
   registerMcpRoute(app, {
     tokens: stores.tokens,
+    toolCalls: stores.toolCalls,
     connections,
     proxy,
     builtin,

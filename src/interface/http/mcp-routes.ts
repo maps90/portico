@@ -1,10 +1,12 @@
 import type { Express, Request, Response } from "express";
 import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js";
 import type { TokenStore, User } from "../../ports/identity.js";
+import type { ToolCallLog } from "../../ports/activity.js";
 import { buildPorticoServer, type PorticoServerDeps } from "../mcp/portico-server.js";
 
 export interface McpRouteDeps extends PorticoServerDeps {
   tokens: TokenStore;
+  toolCalls: ToolCallLog;
   baseUrl: string;
 }
 
@@ -15,9 +17,21 @@ function bearer(req: Request): string | null {
   return m ? m[1]!.trim() : null;
 }
 
-async function authenticate(req: Request, tokens: TokenStore): Promise<User | null> {
+async function authenticate(
+  req: Request,
+  tokens: TokenStore,
+): Promise<{ user: User; tokenId: string } | null> {
   const raw = bearer(req);
-  return raw ? tokens.resolve(raw) : null;
+  return raw ? tokens.resolveToken(raw) : null;
+}
+
+/** The MCP client's self-description, when this request is `initialize`. */
+function clientInfo(body: unknown): { name: string; version: string | null } | null {
+  const b = body as { method?: unknown; params?: { clientInfo?: { name?: unknown; version?: unknown } } };
+  if (b?.method !== "initialize") return null;
+  const info = b.params?.clientInfo;
+  if (typeof info?.name !== "string" || !info.name) return null;
+  return { name: info.name, version: typeof info.version === "string" ? info.version : null };
 }
 
 /**
@@ -39,13 +53,21 @@ export function registerMcpRoute(app: Express, deps: McpRouteDeps): void {
   };
 
   app.post("/mcp", async (req: Request, res: Response) => {
-    const user = await authenticate(req, deps.tokens);
-    if (!user) {
+    const auth = await authenticate(req, deps.tokens);
+    if (!auth) {
       unauthorized(res);
       return;
     }
+    const { user, tokenId } = auth;
 
-    const server = await buildPorticoServer(user, deps);
+    const info = clientInfo(req.body);
+    if (info) {
+      await deps.tokens
+        .recordClient(tokenId, info.name, info.version)
+        .catch((err) => console.warn("recordClient failed", err));
+    }
+
+    const server = await buildPorticoServer(user, deps, { via: `agent:${tokenId}`, log: deps.toolCalls });
     const transport = new StreamableHTTPServerTransport({
       sessionIdGenerator: undefined,
       enableJsonResponse: true,
