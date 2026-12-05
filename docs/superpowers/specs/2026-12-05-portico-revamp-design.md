@@ -28,9 +28,6 @@ Who opens them: any Okadoc member signed in to Portico.
    - Grafana (Prometheus, Loki, dashboards, alerts), **per person**.
    - Superset, **per person**.
    - ClickHouse, shared read-only account narrowed to `mart_*`.
-   - Elasticsearch: logs cluster (admin-v2) **and** the app search clusters (prod, nonprod,
-     valeo, artfertility), read-only.
-   - NSQ: read-only stats for every environment.
    - Figma.
 6. **Activity**: a log of tool calls (who, which tool, via which agent or Space, duration,
    status), like the workbench's Activity page.
@@ -39,6 +36,7 @@ Who opens them: any Okadoc member signed in to Portico.
 
 - Workbench's Files and Vault pages.
 - Confluence (asked about, not chosen this round).
+- Elasticsearch and NSQ (added, then dropped by Dimas on 5 Dec).
 - Slack read (Portico's Slack stays send-only).
 - Changing the existing `/visual/<id>` host. It keeps working as is; Spaces are a separate
   thing.
@@ -60,9 +58,8 @@ Who opens them: any Okadoc member signed in to Portico.
   infrastructure/admin-v2/portico/`).
 - Sign-in stays Google with `PORTICO_ALLOWED_DOMAINS` (okadoc.com).
 - Hardening rule: no shared identities where a per-person one exists. Grafana and Superset
-  have per-person identity, so they use it. ClickHouse, Elasticsearch (free license) and NSQ
-  have none, so they use read-only shared accounts; Dimas accepted this explicitly for ES,
-  including patient-facing app search clusters.
+  have per-person identity, so they use it. ClickHouse has none, so it uses its read-only
+  shared account.
 - Secrets come from Vault through VSO, as Portico's existing ones do.
 
 ## Approaches considered
@@ -113,7 +110,7 @@ Read vs write: the existing rule (a mutation verb in the tool name, which Jean's
 also uses) decides the badge. Providers may override per tool.
 
 Status values: `connected`, `expired`, `not_connected` (OAuth apps), `built-in` (internal
-apps with no per-user grant: Grafana, Superset, ClickHouse, Elasticsearch, NSQ), and
+apps with no per-user grant: Grafana, Superset, ClickHouse), and
 `not_configured`.
 
 ### 3. Agents page
@@ -240,18 +237,6 @@ in-cluster with the static bearer from Vault. The `mcp_readonly` user gets table
 on `default.mart_*` only (flux-infra change). This also narrows Anya and Damian, which is
 intended.
 
-**Elasticsearch** (`es__`, built-in, shared read-only). One read-only ES user per cluster,
-created through eck-custom-resources like `app-reader-user`: admin-v2 logs, prod, nonprod
-(staging, sandbox, demo), valeo, artfertility. Every tool takes `cluster`. Tools:
-`list_clusters`, `list_indices`, `get_mapping`, `search` (query DSL; `size` capped at 100,
-`_source` filtering allowed), `count`, `cluster_health`. Results capped at 1 MB. Network
-reachability from admin-v2 to each cluster must be confirmed (see open items).
-
-**NSQ** (`nsq__`, built-in, read-only, no auth exists). Per environment (prod, prod-bupa,
-nonprod, sandbox, demo, valeo): `list_environments`, `list_topics`, `topic_stats`,
-`channel_stats` (depth, in-flight, deferred, requeue, consumers), `list_nodes`, via
-nsqlookupd and nsqd `/stats`. No pause, empty, delete or publish.
-
 **Figma** (`figma__`, OAuth, per person). Figma OAuth app (`PORTICO_UPSTREAM_FIGMA_*`),
 scopes `file_content:read`, `file_comments:read`, `file_comments:write`, `current_user:read`.
 Tools: `get_me`, `get_file`, `get_nodes`, `get_images` (render URLs), `list_comments`,
@@ -264,10 +249,10 @@ Tools: `get_me`, `get_file`, `get_nodes`, `get_images` (render URLs), `list_comm
 - Writes default to Ask first, shown in Portico's own dialog.
 - Internal JWTs: 5-minute lifetime, audience per service, signing key from Vault, rotated by
   publishing two keys in the JWKS during rotation.
-- Shared accounts (ClickHouse, ES, NSQ) are read-only; every call is logged per person in
+- The shared ClickHouse account is read-only; every call is logged per person in
   Activity.
-- **No group gate** on the shared-account apps: every signed-in Okadoc member can query
-  them, through agents and Spaces (Dimas, 5 Dec: gating skipped).
+- **No group gate** on ClickHouse: every signed-in Okadoc member can query
+  it, through agents and Spaces (Dimas, 5 Dec: gating skipped).
 
 ## Rollout
 
@@ -278,9 +263,9 @@ Tools: `get_me`, `get_file`, `get_nodes`, `get_images` (render URLs), `list_comm
    client info), Activity (tool-call log).
 2. **Google split + Figma**: five Google connections with the one-time row copy and 30-day
    aliases; Figma provider.
-3. **Internal providers**: Grafana and Superset (per-person JWT, JWKS endpoint), ClickHouse,
-   Elasticsearch, NSQ, with their flux-infra changes. Each provider can merge on its own if
-   one is blocked (Superset auth, ES/NSQ network reach).
+3. **Internal providers**: Grafana and Superset (per-person JWT, JWKS endpoint) and ClickHouse,
+   with their flux-infra changes. Each provider can merge on its own if one is blocked
+   (e.g. Superset auth).
 4. **Spaces**: publish tools, bridge, approval screen, gallery.
 
 Order is the builder's proposal: the shell comes first because every later page lives in
@@ -290,14 +275,12 @@ tokens must keep working.
 
 ## Calls left to the builder
 
-- Exact Grafana/Superset/ES/NSQ tool argument shapes and result trimming.
+- Exact Grafana/Superset/ClickHouse tool argument shapes and result trimming.
 - Visual details of each page within the current portal look.
 - Slug generation and collision handling.
 - How the JWT signing key is stored in Vault and mounted.
 
 ## Open items to confirm while building
 
-- Network path from admin-v2 (where Portico runs) to ES and nsqd on prod, nonprod, valeo and
-  artfertility clusters. If a cluster is not reachable, that environment ships later.
 - Figma OAuth app must be created by a Figma org admin.
 - Google OAuth client needs four more redirect URIs.
