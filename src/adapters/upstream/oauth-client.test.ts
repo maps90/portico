@@ -128,4 +128,36 @@ describe("FetchUpstreamOAuthClient", () => {
     );
     await expect(client.exchangeCode(entry, "c", "v", "https://portico/cb")).rejects.toThrow(/failed/);
   });
+
+  describe("Figma: Basic client auth and a separate refresh URL", () => {
+    const figma: UpstreamEntry = {
+      ...entry, id: "figma",
+      oauth: { ...entry.oauth, authorizeParams: undefined, tokenUrl: "https://api.figma.com/v1/oauth/token",
+        refreshUrl: "https://api.figma.com/v1/oauth/refresh", clientAuth: "basic" },
+    };
+    const capture = () => vi.spyOn(globalThis, "fetch").mockResolvedValue(
+      new Response(JSON.stringify({ access_token: "FAT", expires_in: 7776000 }), {
+        status: 200, headers: { "content-type": "application/json" },
+      }),
+    );
+
+    it("sends Authorization: Basic base64(id:secret) and no client_secret in the body", async () => {
+      const spy = capture();
+      await client.exchangeCode(figma, "code", "v", "https://portico/cb");
+      const [url, init] = spy.mock.calls[0]!;
+      expect(url).toBe("https://api.figma.com/v1/oauth/token");
+      const headers = (init as RequestInit).headers as Record<string, string>;
+      expect(headers.authorization).toBe(`Basic ${Buffer.from("cid:sec").toString("base64")}`);
+      const body = String((init as RequestInit).body);
+      expect(body).not.toContain("client_secret");
+      expect(body).toContain("grant_type=authorization_code");
+    });
+
+    it("refresh uses refreshUrl when set", async () => {
+      const spy = capture();
+      const t = await client.refresh(figma, "RT");
+      expect(spy.mock.calls[0]![0]).toBe("https://api.figma.com/v1/oauth/refresh");
+      expect(t.refreshToken).toBe("RT");
+    });
+  });
 });

@@ -19,6 +19,11 @@ export interface UpstreamOAuth {
    *  `access_token`. "authed_user": Slack's user token, returned under
    *  `authed_user` (the top-level one, when present, is the bot's). */
   tokenFrom?: "authed_user";
+  /** How client credentials reach the token endpoint. Default "body" (client_id and
+   *  client_secret form fields); "basic" = HTTP Basic header only (Figma). */
+  clientAuth?: "body" | "basic";
+  /** Token endpoint for refresh_token grants, when it differs from tokenUrl (Figma). */
+  refreshUrl?: string;
 }
 
 export interface UpstreamEntry {

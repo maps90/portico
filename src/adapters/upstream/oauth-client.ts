@@ -60,10 +60,11 @@ export class FetchUpstreamOAuthClient implements UpstreamOAuthClient {
   }
 
   async refresh(entry: UpstreamEntry, refreshToken: string): Promise<UpstreamTokens> {
-    const tokens = await this.tokenRequest(entry, {
-      grant_type: "refresh_token",
-      refresh_token: refreshToken,
-    });
+    const tokens = await this.tokenRequest(
+      entry,
+      { grant_type: "refresh_token", refresh_token: refreshToken },
+      entry.oauth.refreshUrl ?? entry.oauth.tokenUrl,
+    );
     // Some providers omit a rotated refresh token; keep the existing one.
     if (!tokens.refreshToken) tokens.refreshToken = refreshToken;
     return tokens;
@@ -72,20 +73,22 @@ export class FetchUpstreamOAuthClient implements UpstreamOAuthClient {
   private async tokenRequest(
     entry: UpstreamEntry,
     fields: Record<string, string>,
+    url: string = entry.oauth.tokenUrl,
   ): Promise<UpstreamTokens> {
+    const basic = entry.oauth.clientAuth === "basic";
     const body = new URLSearchParams({
-      client_id: entry.oauth.clientId,
-      client_secret: entry.oauth.clientSecret,
+      ...(basic ? {} : { client_id: entry.oauth.clientId, client_secret: entry.oauth.clientSecret }),
       ...fields,
     });
-    const res = await fetch(entry.oauth.tokenUrl, {
-      method: "POST",
-      headers: {
-        "content-type": "application/x-www-form-urlencoded",
-        accept: "application/json",
-      },
-      body,
-    });
+    const headers: Record<string, string> = {
+      "content-type": "application/x-www-form-urlencoded",
+      accept: "application/json",
+    };
+    if (basic) {
+      const pair = `${entry.oauth.clientId}:${entry.oauth.clientSecret}`;
+      headers.authorization = `Basic ${Buffer.from(pair).toString("base64")}`;
+    }
+    const res = await fetch(url, { method: "POST", headers, body });
     if (!res.ok) {
       throw new Error(
         `token request to ${entry.id} failed: ${res.status} ${await res.text()}`,
