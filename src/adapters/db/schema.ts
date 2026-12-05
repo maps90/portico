@@ -75,5 +75,10 @@ export async function ensureSchema(pool: Pool): Promise<void> {
       error_code   TEXT
     );
     CREATE INDEX IF NOT EXISTS tool_calls_user_started ON tool_calls (user_id, started_at DESC);
+
+    CREATE TABLE IF NOT EXISTS portico_migrations (
+      name    TEXT PRIMARY KEY,
+      ran_at  TIMESTAMPTZ NOT NULL DEFAULT now()
+    );
   `);
 }
