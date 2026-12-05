@@ -29,6 +29,7 @@ import { BuiltinToolsService } from "../../application/builtin-tools-service.js"
 import { bearerRestClient } from "../../adapters/http/rest-client.js";
 import { ArtifactsService } from "../../application/artifacts-service.js";
 import { AppsService } from "../../application/apps-service.js";
+import type { ToolCallLog } from "../../ports/activity.js";
 import { registerHealth } from "./health.js";
 import { registerIdentityRoutes } from "./identity-routes.js";
 import { registerConnectRoutes } from "./connect-routes.js";
@@ -47,6 +48,8 @@ export interface Dependencies {
     oidc?: OidcVerifier;
     gateway?: UpstreamGateway;
   };
+  /** Built portal directory; defaults to `web/dist`. Tests point it at a temp dir. */
+  webDist?: string;
 }
 
 /** The fully wired application, exposed so integration tests can reuse it. */
@@ -183,23 +186,26 @@ export function buildApp(deps: Dependencies): BuiltApp {
       fallthrough: false,
     }),
   );
-  registerPortal(app);
+  registerPortal(app, deps.webDist ?? WEB_DIST);
 
   return { app, stores, identity, connections, linking, proxy, artifacts, apps, sessions };
 }
 
-/**
- * Serves the built portal at `/`. It is a single page with no client-side router,
- * so `/` returns index.html and the rest of `web/dist` is served as static assets.
- * Under `make dev` the Vite server hosts the portal and proxies the API back here,
- * so an unbuilt `web/dist` only affects `make run` — and then it says so instead of
- * 404ing.
- */
-function registerPortal(app: Express): void {
-  const built = existsSync(resolve(WEB_DIST, "index.html"));
-  if (built) app.use(express.static(WEB_DIST, { index: false }));
+/** Client-side routes of the portal SPA; each serves index.html. */
+export const PORTAL_ROUTES = ["/", "/apps", "/apps/:id", "/agents", "/activity"];
 
-  app.get("/", (_req: Request, res: Response) => {
+/**
+ * Serves the built portal SPA: `index.html` for every route in PORTAL_ROUTES, and
+ * the rest of the build as static assets. Only those routes fall back to the SPA, so
+ * `/api/*`, `/visual/*` and `/mcp` keep their own 404s. Under `make dev` the Vite
+ * server hosts the portal and proxies the API back here, so an unbuilt dist only
+ * affects `make run` — and then it says so instead of 404ing.
+ */
+function registerPortal(app: Express, webDist: string): void {
+  const built = existsSync(resolve(webDist, "index.html"));
+  if (built) app.use(express.static(webDist, { index: false }));
+
+  app.get(PORTAL_ROUTES, (_req: Request, res: Response) => {
     if (!built) {
       res
         .status(503)
@@ -215,8 +221,24 @@ function registerPortal(app: Express): void {
     // a dot-segment in it, so an absolute send breaks whenever the app is deployed
     // under a directory like `.claude/` or `/home/user/.local/…`. Only "index.html"
     // is checked against that rule this way.
-    res.sendFile("index.html", { root: WEB_DIST });
+    res.sendFile("index.html", { root: webDist });
   });
+}
+
+/**
+ * Deletes Activity older than `days`, once now and then every 24 h. The timer is
+ * unref'd so it never keeps the process alive. Returns a stop function.
+ */
+export function startActivityPruner(log: ToolCallLog, days = 30): () => void {
+  const run = () => {
+    log
+      .prune(new Date(Date.now() - days * 86_400_000))
+      .catch((err) => console.warn("activity prune failed", err));
+  };
+  run();
+  const timer = setInterval(run, 86_400_000);
+  timer.unref();
+  return () => clearInterval(timer);
 }
 
 /** Convenience for the process entry point, which only needs the Express app. */
