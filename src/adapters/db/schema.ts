@@ -26,6 +26,9 @@ export async function ensureSchema(pool: Pool): Promise<void> {
       revoked_at    TIMESTAMPTZ
     );
 
+    ALTER TABLE tokens ADD COLUMN IF NOT EXISTS client_name TEXT;
+    ALTER TABLE tokens ADD COLUMN IF NOT EXISTS client_version TEXT;
+
     CREATE TABLE IF NOT EXISTS connections (
       user_id            UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
       upstream_id        TEXT NOT NULL,

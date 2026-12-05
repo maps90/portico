@@ -9,7 +9,11 @@ interface TokenRow {
   createdAt: Date;
   lastUsedAt: Date | null;
   revoked: boolean;
+  clientName: string | null;
+  clientVersion: string | null;
 }
+
+export const clip = (v: string | null, n: number): string | null => (v === null ? null : v.slice(0, n));
 
 /**
  * In-memory TokenStore. Persists only token hashes (like the Postgres adapter),
@@ -29,15 +33,36 @@ export class InMemoryTokenStore implements TokenStore {
       createdAt: new Date(),
       lastUsedAt: null,
       revoked: false,
+      clientName: null,
+      clientVersion: null,
     });
     return { token };
   }
 
   async resolve(rawToken: string): Promise<User | null> {
+    return (await this.resolveToken(rawToken))?.user ?? null;
+  }
+
+  async resolveToken(rawToken: string): Promise<{ user: User; tokenId: string } | null> {
     const row = this.byHash.get(hashToken(rawToken));
     if (!row || row.revoked) return null;
     row.lastUsedAt = new Date();
-    return this.users.getById(row.userId);
+    const user = await this.users.getById(row.userId);
+    return user ? { user, tokenId: row.id } : null;
+  }
+
+  async recordClient(tokenId: string, name: string, version: string | null): Promise<void> {
+    const row = [...this.byHash.values()].find((r) => r.id === tokenId);
+    if (!row) return;
+    row.clientName = clip(name, 100);
+    row.clientVersion = clip(version, 40);
+  }
+
+  async revokeById(userId: string, tokenId: string): Promise<boolean> {
+    const row = [...this.byHash.values()].find((r) => r.id === tokenId);
+    if (!row || row.userId !== userId || row.revoked) return false;
+    row.revoked = true;
+    return true;
   }
 
   async revoke(rawToken: string): Promise<void> {
@@ -54,6 +79,8 @@ export class InMemoryTokenStore implements TokenStore {
         name: r.name,
         createdAt: r.createdAt,
         lastUsedAt: r.lastUsedAt,
+        clientName: r.clientName,
+        clientVersion: r.clientVersion,
       }));
   }
 
