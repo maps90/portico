@@ -28,6 +28,7 @@ import { ProxyService } from "../../application/proxy-service.js";
 import { BuiltinToolsService } from "../../application/builtin-tools-service.js";
 import { bearerRestClient } from "../../adapters/http/rest-client.js";
 import { ArtifactsService } from "../../application/artifacts-service.js";
+import { AppsService } from "../../application/apps-service.js";
 import { registerHealth } from "./health.js";
 import { registerIdentityRoutes } from "./identity-routes.js";
 import { registerConnectRoutes } from "./connect-routes.js";
@@ -57,6 +58,7 @@ export interface BuiltApp {
   linking: LinkingService;
   proxy: ProxyService;
   artifacts: ArtifactsService;
+  apps: AppsService;
   sessions: SessionCodec;
 }
 
@@ -136,6 +138,8 @@ export function buildApp(deps: Dependencies): BuiltApp {
     baseUrl: settings.baseUrl,
   });
 
+  const apps = new AppsService({ registry, connections, builtin, proxy });
+
   // --- interface ---
   registerHealth(app, pool);
   registerIdentityRoutes(app, { identity, sessions, settings });
@@ -149,6 +153,8 @@ export function buildApp(deps: Dependencies): BuiltApp {
   registerApiRoutes(app, {
     identity,
     connections,
+    apps,
+    toolCalls: stores.toolCalls,
     sessions,
     users: stores.users,
     tokens: stores.tokens,
@@ -179,7 +185,7 @@ export function buildApp(deps: Dependencies): BuiltApp {
   );
   registerPortal(app);
 
-  return { app, stores, identity, connections, linking, proxy, artifacts, sessions };
+  return { app, stores, identity, connections, linking, proxy, artifacts, apps, sessions };
 }
 
 /**

@@ -13,6 +13,8 @@ import { Registry, type UpstreamEntry } from "../../domain/upstream.js";
 interface Seed {
   id: string;
   displayName: string;
+  category: string;
+  description: string;
   defaultMcpUrl: string;
   toolPrefix: string;
   kind: "proxied" | "builtin";
@@ -28,6 +30,8 @@ interface Seed {
 const SEEDS: Seed[] = [
   {
     id: "atlassian",
+    category: "productivity",
+    description: "Jira issues, projects, comments and attachments.",
     displayName: "Atlassian (Jira)",
     // Not proxied from mcp.atlassian.com. That server authenticates our 3LO token
     // and lists all 40 of its tools, then refuses every tools/call with a canned
@@ -83,6 +87,8 @@ const SEEDS: Seed[] = [
   },
   {
     id: "github",
+    category: "dev",
+    description: "Repositories, issues and pull requests through GitHub's MCP.",
     displayName: "GitHub",
     defaultMcpUrl: "https://api.githubcopilot.com/mcp/",
     toolPrefix: "github",
@@ -106,6 +112,8 @@ const SEEDS: Seed[] = [
     // exactly: PORTICO_UPSTREAM_GOOGLE_DRIVE_CLIENT_ID and
     // /connect/google-drive/callback.
     id: "google-drive",
+    category: "google",
+    description: "Drive, Docs, Sheets, Slides and Calendar.",
     displayName: "Google Workspace (Drive, Docs, Sheets, Slides, Calendar)",
     kind: "builtin",
     defaultMcpUrl: "",
@@ -144,6 +152,8 @@ const SEEDS: Seed[] = [
     // guardrails in domain/slack-policy.ts matter more, not less. They live in code,
     // not in these scopes: chat:write cannot be narrowed to "threads only".
     id: "slack",
+    category: "comms",
+    description: "Reply in threads and react, as you, with guardrails.",
     displayName: "Slack",
     kind: "builtin",
     defaultMcpUrl: "",
@@ -189,6 +199,8 @@ export function buildRegistry(env: Record<string, string | undefined>): Registry
     entries.set(s.id, {
       id: s.id,
       displayName: s.displayName,
+      category: s.category,
+      description: s.description,
       mcpUrl: env[envKey(s.id, "MCP_URL")] ?? s.defaultMcpUrl,
       toolPrefix: s.toolPrefix,
       kind: s.kind,

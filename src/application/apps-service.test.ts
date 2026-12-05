@@ -1,0 +1,51 @@
+import { describe, it, expect, beforeAll, afterAll } from "vitest";
+import { loadConfig } from "../config.js";
+import { buildApp, type BuiltApp } from "../interface/http/server.js";
+import { jiraProvider } from "../adapters/builtin/jira/index.js";
+import type { User } from "../ports/identity.js";
+
+const env: Record<string, string> = {
+  PORTICO_BASE_URL: "http://localhost",
+  PORTICO_ENCRYPTION_KEY: Buffer.alloc(32, 3).toString("base64"),
+  PORTICO_SESSION_SECRET: "test-session-secret-value",
+  PORTICO_GOOGLE_CLIENT_ID: "cid",
+  PORTICO_GOOGLE_CLIENT_SECRET: "sec",
+  PORTICO_ALLOWED_DOMAINS: "okadoc.com",
+  PORTICO_UPSTREAM_ATLASSIAN_CLIENT_ID: "atl-cid",
+  PORTICO_UPSTREAM_ATLASSIAN_CLIENT_SECRET: "atl-sec",
+};
+
+describe("AppsService", () => {
+  let built: BuiltApp;
+  let user: User;
+
+  beforeAll(async () => {
+    Object.assign(process.env, env);
+    built = buildApp({ settings: loadConfig(process.env), pool: null });
+    user = await built.stores.users.upsertByIdentity({ issuer: "i", subject: "s", email: "u@okadoc.com" });
+  });
+
+  afterAll(() => {
+    for (const k of Object.keys(env)) delete process.env[k];
+  });
+
+  it("lists every registry entry with category and toolCount for builtin apps even when not connected", async () => {
+    const apps = await built.apps.list(user);
+    expect(apps.map((a) => a.id).sort()).toEqual(["atlassian", "github", "google-drive", "slack"]);
+    const atl = apps.find((a) => a.id === "atlassian")!;
+    expect(atl).toMatchObject({ category: "productivity", state: "not_connected", kind: "builtin" });
+    expect(atl.toolCount).toBe(jiraProvider.tools.length);
+    expect(apps.find((a) => a.id === "github")!.toolCount).toBeNull();
+  });
+
+  it("get returns tools with read/write access", async () => {
+    const atl = await built.apps.get(user, "atlassian");
+    const access = Object.fromEntries(atl!.tools.map((t) => [t.name, t.access]));
+    expect(access["jira__create_issue"]).toBe("write");
+    expect(access["jira__search"]).toBe("read");
+  });
+
+  it("get unknown id → null", async () => {
+    expect(await built.apps.get(user, "nope")).toBeNull();
+  });
+});
