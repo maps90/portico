@@ -16,6 +16,60 @@ export interface Me {
 
 export type ConnectionState = "connected" | "expired" | "not_connected" | "unavailable";
 
+export interface AppSummary {
+  id: string;
+  displayName: string;
+  description: string;
+  category: string;
+  kind: "proxied" | "builtin";
+  state: ConnectionState;
+  connectUrl?: string;
+  missingScopes?: string[];
+  /** Null when tools can't be known until the app is connected. */
+  toolCount: number | null;
+}
+
+export interface AppTool {
+  name: string;
+  description: string;
+  access: "read" | "write";
+}
+
+export interface AppDetail extends AppSummary {
+  grantedScopes?: string[];
+  tools: AppTool[];
+}
+
+export interface Agent {
+  id: string;
+  name: string;
+  createdAt: string;
+  lastUsedAt: string | null;
+  clientName: string | null;
+  clientVersion: string | null;
+}
+
+export interface ToolCall {
+  id: string;
+  via: string;
+  viaLabel: string;
+  tool: string;
+  app: string;
+  startedAt: string;
+  durationMs: number;
+  status: "ok" | "failed";
+  errorCode: "tool_error" | "exception" | null;
+}
+
+export type ActivityRange = "24h" | "7d" | "30d";
+
+export interface ActivityParams {
+  range?: ActivityRange;
+  status?: "all" | "errors";
+  app?: string;
+  via?: string;
+}
+
 export interface Connection {
   id: string;
   displayName: string;
@@ -66,6 +120,32 @@ export const api = {
     request<{ connections: Connection[] }>(`/api/connections/${encodeURIComponent(id)}/disconnect`, {
       method: "POST",
     }).then((r) => r.connections),
+
+  apps: () => request<{ apps: AppSummary[] }>("/api/apps").then((r) => r.apps),
+
+  app: (id: string) => request<AppDetail>(`/api/apps/${encodeURIComponent(id)}`),
+
+  agents: () => request<{ endpoint: string; agents: Agent[] }>("/api/agents"),
+
+  /** Mints a named token for one agent. The raw token is returned once, never again. */
+  createAgent: (name: string) =>
+    request<{ token: string; agent: Agent }>("/api/agents", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ name }),
+    }),
+
+  revokeAgent: (id: string) =>
+    request<{ agents: Agent[] }>(`/api/agents/${encodeURIComponent(id)}/revoke`, { method: "POST" }).then(
+      (r) => r.agents,
+    ),
+
+  activity: (params: ActivityParams = {}) => {
+    const q = new URLSearchParams(
+      Object.entries(params).filter((e): e is [string, string] => typeof e[1] === "string" && e[1] !== ""),
+    );
+    return request<{ calls: ToolCall[] }>(`/api/activity?${q}`).then((r) => r.calls);
+  },
 
   /** Mints a new bearer token and revokes the old ones. Returned once, never again. */
   rotateToken: () => request<{ token: string }>("/api/token/rotate", { method: "POST" }),
