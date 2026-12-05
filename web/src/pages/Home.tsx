@@ -33,6 +33,16 @@ export function Home(): JSX.Element {
         {me.tokenCount === 1 ? "agent" : "agents"}.
       </PageHeader>
 
+      {me.tokenCount === 0 && !newToken ? (
+        <section className="card flex items-center gap-3">
+          <KeyRound size={18} className="shrink-0 text-fg-subtle" aria-hidden="true" />
+          <p className="flex-1 text-sm">Add your first agent to get a token for Claude Code, Jean or any MCP client.</p>
+          <Link to="/agents" className="btn btn-accent btn-sm">
+            Add agent <ArrowRight size={14} aria-hidden="true" />
+          </Link>
+        </section>
+      ) : null}
+
       {newToken ? (
         <section className="card flex items-center gap-3 border-accent-line bg-accent-soft">
           <KeyRound size={18} className="shrink-0 text-accent" aria-hidden="true" />

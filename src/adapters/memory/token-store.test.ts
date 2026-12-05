@@ -62,4 +62,23 @@ describe("InMemoryTokenStore", () => {
     expect(await tokens.resolveToken(token)).toBeNull();
     expect(await tokens.revokeById(userId, tokenId)).toBe(false);
   });
+
+  it("revokeUnusedLoginTokens revokes only never-used 'login' tokens", async () => {
+    const unused = await tokens.mint(userId, "login");
+    const used = await tokens.mint(userId, "login");
+    await tokens.resolveToken(used.token);
+    const named = await tokens.mint(userId, "Jean");
+    const rotated = await tokens.mint(userId, "portal");
+    expect(await tokens.revokeUnusedLoginTokens()).toBe(1);
+    expect(await tokens.resolve(unused.token)).toBeNull();
+    for (const t of [used, named, rotated]) expect(await tokens.resolve(t.token)).not.toBeNull();
+  });
+
+  it("rename changes only the owner's token name", async () => {
+    const other = await users.upsertByIdentity({ issuer: "i", subject: "s3", email: null });
+    const { tokenId } = await tokens.mint(userId, "login");
+    expect(await tokens.rename(other.id, tokenId, "x")).toBe(false);
+    expect(await tokens.rename(userId, tokenId, "Claude Code laptop")).toBe(true);
+    expect((await tokens.listActive(userId))[0]!.name).toBe("Claude Code laptop");
+  });
 });

@@ -57,6 +57,14 @@ export interface TokenStore {
   recordClient(tokenId: string, name: string, version: string | null): Promise<void>;
   /** Revokes one of the user's own tokens. False when unknown, not theirs, or already revoked. */
   revokeById(userId: string, tokenId: string): Promise<boolean>;
+  /** Renames one of the user's own active tokens. False when unknown or not theirs. */
+  rename(userId: string, tokenId: string, name: string): Promise<boolean>;
+  /**
+   * Revokes every token named "login" that was never used. Sign-in used to mint one
+   * each time; it no longer does, so these are leftovers no client holds. Safe to
+   * run at every boot. Returns how many were revoked.
+   */
+  revokeUnusedLoginTokens(): Promise<number>;
   revoke(rawToken: string): Promise<void>;
   /** Active tokens for a user — metadata only, since only hashes are stored. */
   listActive(userId: string): Promise<TokenSummary[]>;

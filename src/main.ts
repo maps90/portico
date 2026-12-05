@@ -21,6 +21,11 @@ async function main(): Promise<void> {
 
   const { app, stores } = buildApp({ settings, pool });
   startActivityPruner(stores.toolCalls);
+  // Sign-in used to mint a "login" token each time; clear the ones nobody ever used.
+  stores.tokens
+    .revokeUnusedLoginTokens()
+    .then((n) => n && console.log(`revoked ${n} unused login token(s)`))
+    .catch((err) => console.warn("login token cleanup failed", err));
 
   const server = app.listen(settings.port, () => {
     console.log(`portico listening on ${settings.baseUrl} (port ${settings.port})`);

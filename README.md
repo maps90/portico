@@ -14,7 +14,9 @@ A unified **MCP gateway** + **HTML artifact host**. One token, every service.
     Reads/Writes badge (a mutation verb in the tool name means Writes).
   - **Agents** (`/agents`): one named token per agent (Claude Code, Jean, a script), a
     copyable MCP config, the client name/version each token last connected with, and
-    revoke one or all. Raw tokens are shown once; only hashes are stored.
+    rename or revoke one, or revoke all. Raw tokens are shown once; only hashes are
+    stored. Signing in does **not** create a token (it used to); unused "login" tokens
+    left from before are revoked at boot.
   - **Activity** (`/activity`): your own tool calls — tool, agent, duration, status.
     **Arguments and results are never stored.** Kept 30 days, pruned at boot and daily.
 - **Visual host** — publish rich HTML (reports, dashboards, charts, diagrams) and get back

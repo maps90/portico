@@ -214,6 +214,18 @@ describe("/api (portal surface, in-memory)", () => {
       expect(await built.stores.tokens.resolve(token)).not.toBeNull();
     });
 
+    it("POST /api/agents/:id/rename renames own agent; another user's → 404; bad name → 400", async () => {
+      const { tokenId } = await built.stores.tokens.mint(userId, "login");
+      const res = await post(`/api/agents/${tokenId}/rename`, { name: "Jean" });
+      expect(res.status).toBe(200);
+      expect((await res.json()).agents.find((a: { id: string }) => a.id === tokenId).name).toBe("Jean");
+      expect((await post(`/api/agents/${tokenId}/rename`, { name: "" })).status).toBe(400);
+      const other = await built.stores.users.upsertByIdentity({ issuer: "https://accounts.google.com", subject: "sub-9", email: "z@okadoc.com" });
+      const theirs = await built.stores.tokens.mint(other.id, "theirs");
+      expect((await post(`/api/agents/${theirs.tokenId}/rename`, { name: "mine now" })).status).toBe(404);
+      expect((await post(`/api/agents/${tokenId}/rename`, { name: "x" }, { cookie })).status).toBe(403);
+    });
+
     it("revokes own agent", async () => {
       const { token } = await built.stores.tokens.mint(userId, "mine");
       const { tokenId } = (await built.stores.tokens.resolveToken(token))!;

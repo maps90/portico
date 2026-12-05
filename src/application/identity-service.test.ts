@@ -46,11 +46,10 @@ describe("IdentityService", () => {
     expect(url).toContain("state=xyz");
   });
 
-  it("completes login: upserts the user and mints a usable token", async () => {
-    const { user, token } = await ctx.service.completeLogin("code", "https://portico/cb");
+  it("completes login: upserts the user and mints no token (agents are added on the Agents page)", async () => {
+    const { user } = await ctx.service.completeLogin("code", "https://portico/cb");
     expect(user.email).toBe("user@okadoc.com");
-    const resolved = await ctx.tokens.resolve(token);
-    expect(resolved?.id).toBe(user.id);
+    expect(await ctx.tokens.listActive(user.id)).toHaveLength(0);
   });
 
   it("is idempotent on identity: same (issuer, subject) → same user", async () => {
@@ -73,7 +72,8 @@ describe("IdentityService", () => {
   });
 
   it("regenerating a token invalidates every previous one", async () => {
-    const { user, token: first } = await ctx.service.completeLogin("code", "https://portico/cb");
+    const { user } = await ctx.service.completeLogin("code", "https://portico/cb");
+    const { token: first } = await ctx.tokens.mint(user.id, "Claude Code");
     const { token: second } = await ctx.service.regenerateToken(user);
 
     expect(second).not.toBe(first);

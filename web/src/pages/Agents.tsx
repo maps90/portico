@@ -1,5 +1,5 @@
 import { useEffect, useState, type FormEvent } from "react";
-import { Bot, Check, Copy, LoaderCircle, Plus, Trash2 } from "lucide-react";
+import { Bot, Check, Copy, LoaderCircle, Pencil, Plus, Trash2 } from "lucide-react";
 import { api, type Agent } from "../api.js";
 import { PageHeader } from "../Layout.js";
 import { ConfirmDialog } from "../components/ConfirmDialog.js";
@@ -29,6 +29,7 @@ export function Agents(): JSX.Element {
   const [copied, setCopied] = useState(false);
   const [revoking, setRevoking] = useState<Agent | null>(null);
   const [rotating, setRotating] = useState(false);
+  const [editing, setEditing] = useState<{ id: string; name: string } | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   const load = () =>
@@ -72,6 +73,16 @@ export function Agents(): JSX.Element {
     void run(async () => {
       setAgents(await api.revokeAgent(agent.id));
       await reload();
+    });
+  };
+
+  const saveName = (e: FormEvent) => {
+    e.preventDefault();
+    if (!editing) return;
+    const { id, name: next } = editing;
+    void run(async () => {
+      setAgents(await api.renameAgent(id, next));
+      setEditing(null);
     });
   };
 
@@ -171,19 +182,51 @@ export function Agents(): JSX.Element {
         {agents === null ? (
           <div className="skeleton mt-4 h-16" />
         ) : agents.length === 0 ? (
-          <p className="mt-2 text-sm text-fg-muted">No agents yet. Add one above.</p>
+          <p className="mt-2 text-sm text-fg-muted">
+            No agents yet. Click <b>Add agent</b> above to get your first token.
+          </p>
         ) : (
           <ul className="mt-3 list-none p-0">
             {agents.map((a) => (
               <li key={a.id} className="flex flex-wrap items-center gap-x-4 gap-y-1 border-t border-line py-3">
                 <Bot size={16} className="shrink-0 text-fg-subtle" aria-hidden="true" />
                 <div className="min-w-0 flex-1">
-                  <div className="truncate font-medium">{a.name}</div>
+                  {editing?.id === a.id ? (
+                    <form onSubmit={saveName} className="flex items-center gap-2">
+                      <input
+                        autoFocus
+                        value={editing.name}
+                        maxLength={60}
+                        aria-label="Agent name"
+                        onChange={(e) => setEditing({ id: a.id, name: e.target.value })}
+                        onKeyDown={(e) => e.key === "Escape" && setEditing(null)}
+                        className="min-w-0 flex-1 rounded-lg border border-line-strong bg-surface px-2 py-1 text-sm"
+                      />
+                      <button type="submit" className="btn btn-outline btn-sm" disabled={busy || !editing.name.trim()}>
+                        Save
+                      </button>
+                      <button type="button" className="btn btn-quiet btn-sm" onClick={() => setEditing(null)}>
+                        Cancel
+                      </button>
+                    </form>
+                  ) : (
+                    <div className="truncate font-medium">{a.name}</div>
+                  )}
                   <div className="text-[13px] text-fg-muted">
                     {a.clientName ? `${a.clientName}${a.clientVersion ? ` ${a.clientVersion}` : ""}` : "not seen yet"}
                     {" · "}created {ago(a.createdAt)} · last used {ago(a.lastUsedAt)}
                   </div>
                 </div>
+                {editing?.id !== a.id ? (
+                  <button
+                    type="button"
+                    className="btn btn-quiet btn-sm"
+                    onClick={() => setEditing({ id: a.id, name: a.name })}
+                    disabled={busy}
+                  >
+                    <Pencil size={14} aria-hidden="true" /> Rename
+                  </button>
+                ) : null}
                 <button
                   type="button"
                   className="btn btn-quiet btn-sm btn-danger-quiet"

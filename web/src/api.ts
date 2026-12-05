@@ -135,6 +135,13 @@ export const api = {
       body: JSON.stringify({ name }),
     }),
 
+  renameAgent: (id: string, name: string) =>
+    request<{ agents: Agent[] }>(`/api/agents/${encodeURIComponent(id)}/rename`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ name }),
+    }).then((r) => r.agents),
+
   revokeAgent: (id: string) =>
     request<{ agents: Agent[] }>(`/api/agents/${encodeURIComponent(id)}/revoke`, { method: "POST" }).then(
       (r) => r.agents,

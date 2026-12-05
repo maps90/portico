@@ -58,6 +58,23 @@ export class PostgresTokenStore implements TokenStore {
     return res.rowCount === 1;
   }
 
+  async rename(userId: string, tokenId: string, name: string): Promise<boolean> {
+    if (!UUID.test(tokenId)) return false;
+    const res = await this.pool.query(
+      `UPDATE tokens SET name = $3 WHERE id = $2 AND user_id = $1 AND revoked_at IS NULL`,
+      [userId, tokenId, name],
+    );
+    return res.rowCount === 1;
+  }
+
+  async revokeUnusedLoginTokens(): Promise<number> {
+    const res = await this.pool.query(
+      `UPDATE tokens SET revoked_at = now()
+       WHERE name = 'login' AND last_used_at IS NULL AND revoked_at IS NULL`,
+    );
+    return res.rowCount ?? 0;
+  }
+
   async revoke(rawToken: string): Promise<void> {
     await this.pool.query(
       `UPDATE tokens SET revoked_at = now()

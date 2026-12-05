@@ -66,6 +66,24 @@ export class InMemoryTokenStore implements TokenStore {
     return true;
   }
 
+  async rename(userId: string, tokenId: string, name: string): Promise<boolean> {
+    const row = [...this.byHash.values()].find((r) => r.id === tokenId);
+    if (!row || row.userId !== userId || row.revoked) return false;
+    row.name = name;
+    return true;
+  }
+
+  async revokeUnusedLoginTokens(): Promise<number> {
+    let n = 0;
+    for (const row of this.byHash.values()) {
+      if (!row.revoked && row.name === "login" && row.lastUsedAt === null) {
+        row.revoked = true;
+        n++;
+      }
+    }
+    return n;
+  }
+
   async revoke(rawToken: string): Promise<void> {
     const row = this.byHash.get(hashToken(rawToken));
     if (row) row.revoked = true;

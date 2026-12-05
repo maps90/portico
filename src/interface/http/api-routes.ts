@@ -188,6 +188,24 @@ export function registerApiRoutes(app: Express, deps: ApiRouteDeps): void {
     res.json({ token, agent: agent ? agentJson(agent) : null });
   });
 
+  app.post("/api/agents/:id/rename", async (req: Request, res: Response) => {
+    const user = await requireUser(req, res);
+    if (!user) return;
+    if (!requirePortal(req, res)) return;
+    const raw = (req.body as { name?: unknown } | undefined)?.name;
+    const name = typeof raw === "string" ? raw.trim() : "";
+    if (name.length < 1 || name.length > 60) {
+      res.status(400).json({ error: "invalid_name" });
+      return;
+    }
+    const id = (req.params as Record<string, string>).id ?? "";
+    if (!(await tokens.rename(user.id, id, name))) {
+      res.status(404).json({ error: "unknown_agent" });
+      return;
+    }
+    res.json({ agents: await agentList(user.id) });
+  });
+
   app.post("/api/agents/:id/revoke", async (req: Request, res: Response) => {
     const user = await requireUser(req, res);
     if (!user) return;
