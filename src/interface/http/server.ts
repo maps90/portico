@@ -1,3 +1,5 @@
+import { SpacesService } from "../../application/spaces-service.js";
+import { registerSpaceRoutes } from "./space-routes.js";
 import { createGrafanaProvider } from "../../adapters/builtin/grafana/index.js";
 import { InternalJwtSigner } from "../../adapters/crypto/internal-jwt.js";
 import { figmaProvider } from "../../adapters/builtin/figma/index.js";
@@ -66,6 +68,7 @@ export interface BuiltApp {
   proxy: ProxyService;
   artifacts: ArtifactsService;
   apps: AppsService;
+  spaces: SpacesService;
   sessions: SessionCodec;
 }
 
@@ -148,8 +151,13 @@ export function buildApp(deps: Dependencies): BuiltApp {
     gateway,
     baseUrl: settings.baseUrl,
   });
+  const builtinProviders = [
+    jiraProvider, googleDocsProvider, googleDriveProvider, googleSheetsProvider, googleSlidesProvider,
+    googleCalendarProvider, createSlackProvider(settings.slack), figmaProvider,
+    createGrafanaProvider(registry.get("grafana")?.apiUrl ?? ""),
+  ];
   const builtin = new BuiltinToolsService({
-    providers: [jiraProvider, googleDocsProvider, googleDriveProvider, googleSheetsProvider, googleSlidesProvider, googleCalendarProvider, createSlackProvider(settings.slack), figmaProvider, createGrafanaProvider(registry.get("grafana")?.apiUrl ?? "")],
+    providers: builtinProviders,
     access,
     makeHttp: (token, upstreamId) => {
       const header = registry.get(upstreamId)?.authHeader;
@@ -165,6 +173,17 @@ export function buildApp(deps: Dependencies): BuiltApp {
   });
 
   const apps = new AppsService({ registry, connections, builtin, proxy });
+  const knownPrefixes = new Set([
+    ...registry.list().map((e) => e.toolPrefix),
+    ...builtinProviders.map((p) => p.toolPrefix),
+  ]);
+  const spaces = new SpacesService({
+    store: stores.spaces,
+    blobs: stores.artifactStore,
+    users: stores.users,
+    knownPrefixes: () => knownPrefixes,
+    baseUrl: settings.baseUrl,
+  });
 
   // --- interface ---
   registerHealth(app, pool);
@@ -198,7 +217,16 @@ export function buildApp(deps: Dependencies): BuiltApp {
     proxy,
     builtin,
     artifacts,
+    spaces,
     baseUrl: settings.baseUrl,
+  });
+  registerSpaceRoutes(app, {
+    spaces,
+    tools: { connections, proxy, builtin, artifacts, spaces },
+    toolCalls: stores.toolCalls,
+    sessions,
+    users: stores.users,
+    settings,
   });
   // Vendored chart libraries for published visuals. Public on purpose: these are
   // open-source bundles holding nothing secret, and gating them would couple asset
@@ -216,11 +244,11 @@ export function buildApp(deps: Dependencies): BuiltApp {
   );
   registerPortal(app, deps.webDist ?? WEB_DIST);
 
-  return { app, stores, identity, connections, linking, proxy, artifacts, apps, sessions };
+  return { app, stores, identity, connections, linking, proxy, artifacts, apps, spaces, sessions };
 }
 
 /** Client-side routes of the portal SPA; each serves index.html. */
-export const PORTAL_ROUTES = ["/", "/apps", "/apps/:id", "/agents", "/activity"];
+export const PORTAL_ROUTES = ["/", "/apps", "/apps/:id", "/agents", "/activity", "/spaces", "/s/:slug"];
 
 /**
  * Serves the built portal SPA: `index.html` for every route in PORTAL_ROUTES, and

@@ -5,6 +5,9 @@ import type { OAuthStateStore } from "../ports/oauth.js";
 import type { ArtifactMetaStore, ArtifactStore } from "../ports/artifacts.js";
 import type { ArtifactSettings } from "../config.js";
 import type { ToolCallLog } from "../ports/activity.js";
+import type { SpaceStore } from "../ports/spaces.js";
+import { InMemorySpaceStore } from "./memory/space-store.js";
+import { PostgresSpaceStore } from "./db/postgres-space-store.js";
 import { InMemoryToolCallLog } from "./memory/tool-call-log.js";
 import { PostgresToolCallLog } from "./db/postgres-tool-call-log.js";
 import { InMemoryUserStore } from "./memory/user-store.js";
@@ -35,6 +38,7 @@ export interface Stores {
   artifactMeta: ArtifactMetaStore;
   artifactStore: ArtifactStore;
   toolCalls: ToolCallLog;
+  spaces: SpaceStore;
 }
 
 export interface StoreOptions {
@@ -58,6 +62,7 @@ export function buildStores(pool: Pool | null, opts: StoreOptions): Stores {
       artifactMeta: new PostgresArtifactMetaStore(pool),
       artifactStore,
       toolCalls: new PostgresToolCallLog(pool),
+      spaces: new PostgresSpaceStore(pool),
     };
   }
   // No database: nothing persists, artifacts included (tests, throwaway dev).
@@ -70,5 +75,6 @@ export function buildStores(pool: Pool | null, opts: StoreOptions): Stores {
     artifactMeta: new InMemoryArtifactMetaStore(),
     artifactStore: new InMemoryArtifactStore(),
     toolCalls: new InMemoryToolCallLog(),
+    spaces: new InMemorySpaceStore(),
   };
 }

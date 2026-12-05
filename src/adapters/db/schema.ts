@@ -75,5 +75,46 @@ export async function ensureSchema(pool: Pool): Promise<void> {
       error_code   TEXT
     );
     CREATE INDEX IF NOT EXISTS tool_calls_user_started ON tool_calls (user_id, started_at DESC);
+
+    CREATE TABLE IF NOT EXISTS spaces (
+      id             UUID PRIMARY KEY,
+      slug           TEXT NOT NULL UNIQUE,
+      title          TEXT NOT NULL,
+      description    TEXT NOT NULL DEFAULT '',
+      owner_user_id  UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      version        INT NOT NULL,
+      tools          TEXT[] NOT NULL DEFAULT '{}',
+      storage_ref    TEXT NOT NULL,
+      created_at     TIMESTAMPTZ NOT NULL DEFAULT now(),
+      updated_at     TIMESTAMPTZ NOT NULL DEFAULT now(),
+      deleted_at     TIMESTAMPTZ
+    );
+    CREATE TABLE IF NOT EXISTS space_versions (
+      space_id     UUID NOT NULL REFERENCES spaces(id) ON DELETE CASCADE,
+      version      INT NOT NULL,
+      tools        TEXT[] NOT NULL,
+      storage_ref  TEXT NOT NULL,
+      created_at   TIMESTAMPTZ NOT NULL DEFAULT now(),
+      PRIMARY KEY (space_id, version)
+    );
+    CREATE TABLE IF NOT EXISTS space_favorites (
+      user_id   UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      space_id  UUID NOT NULL REFERENCES spaces(id) ON DELETE CASCADE,
+      PRIMARY KEY (user_id, space_id)
+    );
+    CREATE TABLE IF NOT EXISTS space_opens (
+      user_id    UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      space_id   UUID NOT NULL REFERENCES spaces(id) ON DELETE CASCADE,
+      opened_at  TIMESTAMPTZ NOT NULL,
+      PRIMARY KEY (user_id, space_id)
+    );
+    CREATE TABLE IF NOT EXISTS space_approvals (
+      user_id      UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      space_id     UUID NOT NULL REFERENCES spaces(id) ON DELETE CASCADE,
+      tool         TEXT NOT NULL,
+      mode         TEXT NOT NULL CHECK (mode IN ('allow', 'ask')),
+      approved_at  TIMESTAMPTZ NOT NULL DEFAULT now(),
+      PRIMARY KEY (user_id, space_id, tool)
+    );
   `);
 }
