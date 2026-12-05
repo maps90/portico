@@ -1,3 +1,4 @@
+import { createGrafanaProvider } from "../../adapters/builtin/grafana/index.js";
 import { InternalJwtSigner } from "../../adapters/crypto/internal-jwt.js";
 import { figmaProvider } from "../../adapters/builtin/figma/index.js";
 import { TOOL_ALIASES } from "../../adapters/builtin/aliases.js";
@@ -148,7 +149,7 @@ export function buildApp(deps: Dependencies): BuiltApp {
     baseUrl: settings.baseUrl,
   });
   const builtin = new BuiltinToolsService({
-    providers: [jiraProvider, googleDocsProvider, googleDriveProvider, googleSheetsProvider, googleSlidesProvider, googleCalendarProvider, createSlackProvider(settings.slack), figmaProvider],
+    providers: [jiraProvider, googleDocsProvider, googleDriveProvider, googleSheetsProvider, googleSlidesProvider, googleCalendarProvider, createSlackProvider(settings.slack), figmaProvider, createGrafanaProvider(registry.get("grafana")?.apiUrl ?? "")],
     access,
     makeHttp: (token, upstreamId) => {
       const header = registry.get(upstreamId)?.authHeader;
