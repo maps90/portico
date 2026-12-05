@@ -107,8 +107,17 @@ export function AppDetailPage(): JSX.Element {
           </div>
         </div>
 
-        {app.state === "unavailable" ? (
+        {app.state === "unavailable" && app.auth === "oauth" ? (
           <p className="mt-4 text-[13px] text-fg-muted">{envHint(app.id)}</p>
+        ) : null}
+        {app.auth !== "oauth" ? (
+          <p className="mt-4 text-[13px] text-fg-muted">
+            {app.state === "unavailable"
+              ? "Built in, but not configured on this Portico yet."
+              : app.auth === "portico-jwt"
+                ? `Every Okadoc member has this, no Connect needed. It runs as you: ${app.displayName} sees your own account and permissions.`
+                : `Every Okadoc member has this, no Connect needed. It uses one shared read-only account.`}
+          </p>
         ) : null}
         {missing.length ? (
           <p className="mt-4 flex items-start gap-2 rounded-[10px] border border-warn-line bg-warn-soft p-3 text-[13px] text-warn">
@@ -127,7 +136,7 @@ export function AppDetailPage(): JSX.Element {
         </h2>
         {app.tools.length === 0 ? (
           <p className="mt-2 text-sm text-fg-muted">
-            {app.kind === "proxied" && app.state !== "connected"
+            {app.kind === "proxied" && app.state !== "connected" && app.state !== "built_in"
               ? "This app's tools come from its own server. Connect it to see them."
               : "No tools."}
           </p>

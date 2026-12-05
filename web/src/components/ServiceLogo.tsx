@@ -1,6 +1,9 @@
 import { Plug } from "lucide-react";
 import {
+  siApachesuperset,
+  siClickhouse,
   siFigma,
+  siGrafana,
   siGithub,
   siGooglecalendar,
   siGoogledocs,
@@ -25,6 +28,9 @@ const BRANDS: Record<string, SimpleIcon> = {
   "google-sheets": siGooglesheets,
   "google-slides": siGoogleslides,
   figma: siFigma,
+  grafana: siGrafana,
+  superset: siApachesuperset,
+  clickhouse: siClickhouse,
   github: siGithub,
 };
 

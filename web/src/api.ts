@@ -14,7 +14,7 @@ export interface Me {
   tokens: TokenSummary[];
 }
 
-export type ConnectionState = "connected" | "expired" | "not_connected" | "unavailable";
+export type ConnectionState = "connected" | "expired" | "not_connected" | "unavailable" | "built_in";
 
 export interface AppSummary {
   id: string;
@@ -22,6 +22,7 @@ export interface AppSummary {
   description: string;
   category: string;
   kind: "proxied" | "builtin";
+  auth: "oauth" | "portico-jwt" | "static";
   state: ConnectionState;
   connectUrl?: string;
   missingScopes?: string[];

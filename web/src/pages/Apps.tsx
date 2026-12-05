@@ -8,6 +8,9 @@ import { StatePill } from "../components/StatePill.js";
 
 type Tab = "all" | "connected" | "available";
 
+/** Connected by you, or built in for everyone: its tools work now. */
+const usable = (s: AppSummary["state"]) => s === "connected" || s === "built_in";
+
 /** Apps catalogue: every service Portico reaches, and whether you've connected it. */
 export function Apps(): JSX.Element {
   const [apps, setApps] = useState<AppSummary[] | null>(null);
@@ -24,16 +27,16 @@ export function Apps(): JSX.Element {
     const list = apps ?? [];
     return {
       all: list.length,
-      connected: list.filter((a) => a.state === "connected").length,
-      available: list.filter((a) => a.state !== "connected").length,
+      connected: list.filter((a) => usable(a.state)).length,
+      available: list.filter((a) => !usable(a.state)).length,
     };
   }, [apps]);
 
   const categories = useMemo(() => [...new Set((apps ?? []).map((a) => a.category))].sort(), [apps]);
 
   const shown = (apps ?? []).filter((a) => {
-    if (tab === "connected" && a.state !== "connected") return false;
-    if (tab === "available" && a.state === "connected") return false;
+    if (tab === "connected" && !usable(a.state)) return false;
+    if (tab === "available" && usable(a.state)) return false;
     if (category && a.category !== category) return false;
     const q = query.trim().toLowerCase();
     return !q || `${a.displayName} ${a.description}`.toLowerCase().includes(q);
@@ -112,7 +115,7 @@ export function Apps(): JSX.Element {
                   <div className="min-w-0 flex-1">
                     <div className="truncate font-medium">{a.displayName}</div>
                     <div className="text-xs text-fg-subtle">
-                      {a.category} · {a.toolCount === null ? "connect to see tools" : `${a.toolCount} tools`}
+                      {a.category} · {a.toolCount === null ? (a.state === "connected" || a.state === "built_in" ? "tools unavailable right now" : "connect to see tools") : `${a.toolCount} tools`}
                     </div>
                   </div>
                 </div>

@@ -12,6 +12,8 @@ export interface AppSummary {
   description: string;
   category: string;
   kind: "proxied" | "builtin";
+  /** "oauth" = you connect it; "portico-jwt" = built in, runs as you; "static" = built in, shared account. */
+  auth: "oauth" | "portico-jwt" | "static";
   state: ConnectionState;
   connectUrl?: string;
   missingScopes?: string[];
@@ -65,15 +67,19 @@ export class AppsService {
     const connections = await this.deps.connections.list(user);
     // Proxied tools are only knowable through a live connection; ask once for all.
     const needsProxy = connections.some(
-      (c) => c.state === "connected" && this.deps.registry.get(c.id)?.kind === "proxied",
+      (c) => (c.state === "connected" || c.state === "built_in") && this.deps.registry.get(c.id)?.kind === "proxied",
     );
-    const proxied = needsProxy ? (await this.deps.proxy.listTools(user)).tools : [];
+    const listed = needsProxy ? await this.deps.proxy.listTools(user) : { tools: [], errors: [] };
+    const proxied = listed.tools;
+    // An app whose server didn't answer has unknown tools, not zero.
+    const unreachable = new Set(listed.errors.map((e) => e.upstreamId));
 
     const summaries = connections.map((c) => {
       const entry = this.deps.registry.get(c.id)!;
       let tools: Tool[] | null;
       if (entry.kind === "builtin") tools = this.deps.builtin.toolsFor(entry.id);
-      else if (c.state === "connected")
+      else if (unreachable.has(entry.id)) tools = null;
+      else if (c.state === "connected" || c.state === "built_in")
         tools = proxied.filter((t) => parseTool(t.name)?.prefix === entry.toolPrefix);
       else tools = null;
       return {
@@ -82,6 +88,7 @@ export class AppsService {
         description: entry.description,
         category: entry.category,
         kind: entry.kind,
+        auth: entry.auth ?? "oauth",
         state: c.state,
         ...(c.connectUrl ? { connectUrl: c.connectUrl } : {}),
         ...(c.missingScopes ? { missingScopes: c.missingScopes } : {}),
