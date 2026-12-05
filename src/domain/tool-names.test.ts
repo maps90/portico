@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { namespaceTool, parseTool } from "./tool-names.js";
+import { classifyTool, namespaceTool, parseTool } from "./tool-names.js";
 
 describe("tool namespacing", () => {
   it("round-trips prefix + name", () => {
@@ -16,5 +16,19 @@ describe("tool namespacing", () => {
     expect(parseTool("plainname")).toBeNull();
     expect(parseTool("__leading")).toBeNull();
     expect(parseTool("trailing__")).toBeNull();
+  });
+});
+
+describe("classifyTool", () => {
+  it.each([
+    ["jira__search", "read"],
+    ["jira__create_issue", "write"],
+    ["slack__reply", "write"],
+    ["gdrive__export_file", "read"],
+    ["github__list_pull_requests", "read"],
+    ["github__merge_pull_request", "write"],
+    ["portico__publish_html", "write"],
+  ])("%s is %s", (name, access) => {
+    expect(classifyTool(name)).toBe(access);
   });
 });

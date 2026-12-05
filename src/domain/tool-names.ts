@@ -18,3 +18,19 @@ export function parseTool(full: string): { prefix: string; name: string } | null
   if (!name) return null;
   return { prefix: full.slice(0, idx), name };
 }
+
+/**
+ * Verbs that make a tool a write. The same mutation-verb rule jean's approval gate
+ * keys on, matched against the unprefixed name's `_`-separated words.
+ */
+const WRITE_VERBS = new Set([
+  "create", "update", "append", "insert", "replace", "delete", "add", "edit", "send",
+  "reply", "react", "merge", "push", "fork", "publish", "revoke", "disconnect", "connect",
+  "transition", "write", "upload",
+]);
+
+/** "write" when any word of the tool's own name is a mutation verb, else "read". */
+export function classifyTool(fullName: string): "read" | "write" {
+  const name = parseTool(fullName)?.name ?? fullName;
+  return name.toLowerCase().split("_").some((w) => WRITE_VERBS.has(w)) ? "write" : "read";
+}
