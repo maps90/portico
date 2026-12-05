@@ -219,7 +219,9 @@ export function registerApiRoutes(app: Express, deps: ApiRouteDeps): void {
       calls: calls.map((c) => ({
         ...c,
         startedAt: c.startedAt.toISOString(),
-        viaLabel: names.get(c.via) ?? (c.via.startsWith("agent:") ? "revoked agent" : c.via),
+        viaLabel:
+          names.get(c.via) ??
+          (c.via.startsWith("agent:") ? "revoked agent" : c.via.startsWith("space:") ? `Space: ${c.via.slice(6)}` : c.via),
       })),
     });
   });

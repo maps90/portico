@@ -111,6 +111,8 @@ describe("Spaces over HTTP and MCP", () => {
     expect(JSON.parse(result.content[0].text)).toEqual({ name: "list_issues", args: { repo: "x" }, token: "BEN_GH" });
     const [logged] = await built.stores.toolCalls.list(benId, { since: new Date(0), status: "all", limit: 5 });
     expect(logged).toMatchObject({ via: `space:${slug}`, tool: "github__list_issues", status: "ok" });
+    const act = await (await fetch(`${origin}/api/activity`, { headers: { cookie: benCookie } })).json();
+    expect(act.calls[0].viaLabel).toBe(`Space: ${slug}`);
   });
 
   it("an ask-first tool needs confirmed: true", async () => {

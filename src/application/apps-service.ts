@@ -9,6 +9,8 @@ import type { ProxyService } from "./proxy-service.js";
 export interface AppSummary {
   id: string;
   displayName: string;
+  /** Tool-name prefix, e.g. "jira" for jira__search. */
+  toolPrefix: string;
   description: string;
   category: string;
   kind: "proxied" | "builtin";
@@ -85,6 +87,7 @@ export class AppsService {
       return {
         id: c.id,
         displayName: c.displayName,
+        toolPrefix: entry.toolPrefix,
         description: entry.description,
         category: entry.category,
         kind: entry.kind,

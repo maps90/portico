@@ -6,6 +6,8 @@ import { Apps } from "./pages/Apps.js";
 import { AppDetailPage } from "./pages/AppDetail.js";
 import { Agents } from "./pages/Agents.js";
 import { ActivityPage } from "./pages/Activity.js";
+import { Spaces } from "./pages/Spaces.js";
+import { SpaceView } from "./pages/SpaceView.js";
 
 /** The portal: a sidebar app. Routes here must match PORTAL_ROUTES on the server. */
 export function App(): JSX.Element {
@@ -19,6 +21,8 @@ export function App(): JSX.Element {
             <Route path="apps/:id" element={<AppDetailPage />} />
             <Route path="agents" element={<Agents />} />
             <Route path="activity" element={<ActivityPage />} />
+            <Route path="spaces" element={<Spaces />} />
+            <Route path="s/:slug" element={<SpaceView />} />
             <Route path="*" element={<Navigate to="/" replace />} />
           </Route>
         </Routes>
