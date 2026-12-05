@@ -271,10 +271,22 @@ Tools: `get_me`, `get_file`, `get_nodes`, `get_images` (render URLs), `list_comm
 
 ## Rollout
 
-**All at once** (Dimas, 5 Dec): one PR in Portico plus the flux-infra changes (Grafana
-`auth.jwt`, Superset auth factory, ClickHouse grants, ES read-only users, Portico env and
-Vault keys), merged in one window. Before merge: run it locally against the real Google
-client and in-cluster services through port-forwards; existing tokens must keep working.
+**In stages** (Dimas, 5 Dec; changed from "all at once"). Each stage is its own Portico PR
+(plus its flux-infra PRs), live after merge, and leaves Portico working for current clients.
+
+1. **Portal shell**: sidebar SPA, Home, Apps (existing services), Agents (named tokens,
+   client info), Activity (tool-call log).
+2. **Google split + Figma**: five Google connections with the one-time row copy and 30-day
+   aliases; Figma provider.
+3. **Internal providers**: Grafana and Superset (per-person JWT, JWKS endpoint), ClickHouse,
+   Elasticsearch, NSQ, with their flux-infra changes. Each provider can merge on its own if
+   one is blocked (Superset auth, ES/NSQ network reach).
+4. **Spaces**: publish tools, bridge, approval screen, gallery.
+
+Order is the builder's proposal: the shell comes first because every later page lives in
+it, and Spaces last so they launch with all apps available. Before each merge: run it locally
+against the real Google client and in-cluster services through port-forwards; existing
+tokens must keep working.
 
 ## Calls left to the builder
 
