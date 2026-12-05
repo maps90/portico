@@ -4,6 +4,8 @@ import { generateBearerToken, hashToken } from "../crypto/tokens.js";
 import { PostgresUserStore } from "./postgres-user-store.js";
 import { clip } from "../memory/token-store.js";
 
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
 export class PostgresTokenStore implements TokenStore {
   private readonly users: PostgresUserStore;
 
@@ -11,13 +13,13 @@ export class PostgresTokenStore implements TokenStore {
     this.users = new PostgresUserStore(pool);
   }
 
-  async mint(userId: string, name: string): Promise<{ token: string }> {
+  async mint(userId: string, name: string): Promise<{ token: string; tokenId: string }> {
     const token = generateBearerToken();
-    await this.pool.query(
-      `INSERT INTO tokens (user_id, token_hash, name) VALUES ($1, $2, $3)`,
+    const { rows } = await this.pool.query<{ id: string }>(
+      `INSERT INTO tokens (user_id, token_hash, name) VALUES ($1, $2, $3) RETURNING id`,
       [userId, hashToken(token), name],
     );
-    return { token };
+    return { token, tokenId: rows[0]!.id };
   }
 
   async resolve(rawToken: string): Promise<User | null> {
@@ -45,6 +47,9 @@ export class PostgresTokenStore implements TokenStore {
   }
 
   async revokeById(userId: string, tokenId: string): Promise<boolean> {
+    // `id` is a UUID column: comparing it with anything else makes Postgres raise
+    // 22P02, which would surface as a 500 instead of "unknown agent".
+    if (!UUID.test(tokenId)) return false;
     const res = await this.pool.query(
       `UPDATE tokens SET revoked_at = now()
        WHERE id = $2 AND user_id = $1 AND revoked_at IS NULL`,

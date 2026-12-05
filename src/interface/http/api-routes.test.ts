@@ -192,6 +192,7 @@ describe("/api (portal surface, in-memory)", () => {
       expect(list.endpoint).toMatch(/\/mcp$/);
       expect(list.agents.map((a: { id: string }) => a.id)).toContain(agent.id);
       expect(JSON.stringify(list)).not.toContain(token);
+      expect(agent.lastUsedAt).toBeNull();
     });
 
     it("POST /api/agents without portal header → 403", async () => {

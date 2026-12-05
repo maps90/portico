@@ -181,9 +181,10 @@ export function registerApiRoutes(app: Express, deps: ApiRouteDeps): void {
       res.status(400).json({ error: "invalid_name" });
       return;
     }
-    const { token } = await tokens.mint(user.id, name);
-    const minted = await tokens.resolveToken(token);
-    const agent = (await tokens.listActive(user.id)).find((t) => t.id === minted?.tokenId);
+    // Look the new token up by id: resolving it would stamp last_used_at, and a
+    // fresh agent would read "last used just now" before anything connected.
+    const { token, tokenId } = await tokens.mint(user.id, name);
+    const agent = (await tokens.listActive(user.id)).find((t) => t.id === tokenId);
     res.json({ token, agent: agent ? agentJson(agent) : null });
   });
 

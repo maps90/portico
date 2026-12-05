@@ -47,8 +47,8 @@ export interface TokenSummary {
 
 /** Issues and validates the opaque bearer tokens Jean presents on /mcp. */
 export interface TokenStore {
-  /** Returns the raw token (shown once) after persisting only its hash. */
-  mint(userId: string, name: string): Promise<{ token: string }>;
+  /** Returns the raw token (shown once) and its id, after persisting only its hash. */
+  mint(userId: string, name: string): Promise<{ token: string; tokenId: string }>;
   /** Resolves a presented raw token to its user, or null if unknown/revoked. */
   resolve(rawToken: string): Promise<User | null>;
   /** Like `resolve`, but also says which token it was (for per-agent records). */

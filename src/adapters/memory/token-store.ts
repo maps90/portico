@@ -24,10 +24,11 @@ export class InMemoryTokenStore implements TokenStore {
 
   constructor(private readonly users: UserStore) {}
 
-  async mint(userId: string, name: string): Promise<{ token: string }> {
+  async mint(userId: string, name: string): Promise<{ token: string; tokenId: string }> {
     const token = generateBearerToken();
+    const id = randomUUID();
     this.byHash.set(hashToken(token), {
-      id: randomUUID(),
+      id,
       userId,
       name,
       createdAt: new Date(),
@@ -36,7 +37,7 @@ export class InMemoryTokenStore implements TokenStore {
       clientName: null,
       clientVersion: null,
     });
-    return { token };
+    return { token, tokenId: id };
   }
 
   async resolve(rawToken: string): Promise<User | null> {
