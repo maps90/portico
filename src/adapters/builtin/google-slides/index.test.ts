@@ -11,8 +11,10 @@ function http(calls: any[] = []): RestClient {
 const tool = (name: string) => googleSlidesProvider.tools.find((t) => t.def.name === name)!;
 
 describe("googleSlidesProvider", () => {
-  it("every tool name carries a mutation verb, so jean's gate asks", () => {
-    for (const t of googleSlidesProvider.tools) expect(t.def.name).toMatch(/create|update|replace|delete/);
+  it("rides its own google-slides connection; every write tool name carries a mutation verb", () => {
+    expect(googleSlidesProvider.id).toBe("google-slides");
+    for (const t of googleSlidesProvider.tools.filter((t) => t.def.name !== "read_presentation"))
+      expect(t.def.name).toMatch(/create|update|replace|delete/);
   });
 
   it("create_slide maps title/body placeholders and fills them in one batch", async () => {

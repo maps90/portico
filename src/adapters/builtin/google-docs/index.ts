@@ -13,7 +13,7 @@ const str = (v: unknown, d = ""): string => (typeof v === "string" ? v : d);
 const t = (def: Tool, handle: BuiltinTool["handle"]): BuiltinTool => ({ def, handle });
 
 /**
- * These tools ride the `google-drive` connection, which carries the full
+ * These tools ride their own `google-docs` connection (scope `documents`; since the 5 Dec 2026 split; previously the `google-drive` connection, which carries the full
  * `documents` and `drive` scopes: anything the signed-in user can open is
  * readable, and anything they can edit is writable. Write tools carry a mutation
  * verb in their names (create/update/replace/append/insert) so jean's approval
@@ -55,7 +55,7 @@ const documentText = (doc: unknown): string => {
 };
 
 export const googleDocsProvider: BuiltinProvider = {
-  id: "google-drive",
+  id: "google-docs",
   toolPrefix: "gdocs",
   tools: [
     t({ name: "create_document", description:
@@ -128,29 +128,6 @@ export const googleDocsProvider: BuiltinProvider = {
       async (ctx, a) => {
         if (!Array.isArray(a.requests) || a.requests.length === 0) return fail("requests must be a non-empty array");
         const res = await ctx.http.post(`${DOCS}/${encodeURIComponent(str(a.documentId))}:batchUpdate`, { requests: a.requests });
-        return res.ok ? ok(res.body) : fail(res.body);
-      }),
-    t({ name: "list_documents", description:
-        "List Google Docs, ONE page at a time. If the result carries a " +
-        "nextPageToken, there are more documents -- pass it back as pageToken and " +
-        "keep going until no token is returned. A count taken from a single page " +
-        "is not a total. " + SCOPE_NOTE, inputSchema: {
-        type: "object", properties: { pageSize: { type: "number", description: "default 25" },
-          pageToken: { type: "string", description: "token from a previous result, to fetch the next page" } } } },
-      async (ctx, a) => {
-        const token = str(a.pageToken);
-        const res = await ctx.http.get("https://www.googleapis.com/drive/v3/files", {
-          query: {
-            q: "mimeType='application/vnd.google-apps.document'",
-            pageSize: typeof a.pageSize === "number" ? a.pageSize : 25,
-            // nextPageToken must be named here. `fields` is a response mask, so a
-            // mask of files(...) alone drops Drive's own paging token -- leaving
-            // nothing to forward and making page one look like the whole set.
-            fields: "nextPageToken,files(id,name,modifiedTime)",
-            // Omitted rather than sent empty: Drive rejects a blank cursor.
-            ...(token ? { pageToken: token } : {}),
-          },
-        });
         return res.ok ? ok(res.body) : fail(res.body);
       }),
   ],

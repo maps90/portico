@@ -11,68 +11,15 @@ const fail = (v: unknown): CallToolResult => ({
 const str = (v: unknown, d = ""): string => (typeof v === "string" ? v : d);
 
 const DRIVE = "https://www.googleapis.com/drive/v3/files";
-const SHEETS = "https://sheets.googleapis.com/v4/spreadsheets";
-const SLIDES = "https://slides.googleapis.com/v1/presentations";
 
 const t = (def: Tool, handle: BuiltinTool["handle"]): BuiltinTool => ({ def, handle });
 
-type Node = Record<string, unknown>;
-const nodes = (v: unknown): Node[] => (Array.isArray(v) ? (v as Node[]) : []);
-const node = (v: unknown): Node => (v !== null && typeof v === "object" ? (v as Node) : {});
-
 /**
- * The readable text of a Slides deck, slide by slide.
+ * Google Drive on its own `google-drive` connection (scope `drive`). Since the 5 Dec
+ * 2026 split, Sheets/Slides reads live in gsheets/gslides, and list_documents (a Drive
+ * call) lives here. The notes below describe the original one-connection design.
  *
- * Same reason get_document stopped returning raw Docs JSON: a presentation carries
- * geometry, transforms and styling for every element, so the raw structure is
- * enormous next to the words on the slides. Groups are walked recursively -- a
- * grouped shape's text is otherwise dropped silently, which reads as an empty
- * slide rather than as a parser that gave up.
- *
- * Speaker notes are included because they routinely carry the argument the slide
- * only gestures at, and a reader asking "what does this deck say" wants them.
- */
-const presentationText = (deck: unknown): string => {
-  const textOf = (el: unknown): string => {
-    const out: string[] = [];
-    const walk = (e: unknown): void => {
-      const n = node(e);
-      for (const te of nodes(node(node(n.shape).text).textElements)) {
-        const run = node(node(te).textRun).content;
-        if (typeof run === "string") out.push(run);
-      }
-      for (const row of nodes(node(n.table).tableRows)) {
-        for (const cell of nodes(node(row).tableCells)) {
-          for (const te of nodes(node(node(cell).text).textElements)) {
-            const run = node(node(te).textRun).content;
-            if (typeof run === "string") out.push(run);
-          }
-        }
-      }
-      for (const child of nodes(node(n.elementGroup).children)) walk(child);
-    };
-    walk(el);
-    return out.join("");
-  };
-
-  const d = node(deck);
-  const slides = nodes(d.slides);
-  const parts: string[] = [];
-  slides.forEach((slide, i) => {
-    const body = nodes(node(slide).pageElements).map(textOf).join("").trimEnd();
-    const notes = nodes(node(node(node(slide).slideProperties).notesPage).pageElements)
-      .map(textOf).join("").trim();
-    parts.push(
-      `# Slide ${i + 1} of ${slides.length}\n\n${body}` +
-      (notes ? `\n\n[speaker notes] ${notes}` : ""),
-    );
-  });
-  const text = parts.join("\n\n").replace(/\n{3,}/g, "\n\n").trimEnd();
-  return typeof d.title === "string" && d.title ? `${d.title}\n\n${text}` : text;
-};
-
-/**
- * Drive (read and write), plus Sheets and Slides reads, on the `google-drive` connection, shared with
+ * Drive (read and write), formerly on the `google-drive` connection shared with
  * googleDocsProvider — one Google OAuth client, one consent, one stored token.
  * A provider binds to a connection id, not to an upstream of its own (jiraProvider
  * does the same on `atlassian`), so the split here is only the tool prefix:
@@ -153,46 +100,6 @@ export const googleDriveProvider: BuiltinProvider = {
         return res.ok ? ok(res.body) : fail(res.body);
       }),
 
-    t({ name: "list_sheets", description:
-        "List a spreadsheet's tabs (title, sheetId/gid, dimensions) so read_sheet can name one.",
-        inputSchema: {
-        type: "object", properties: { spreadsheetId: { type: "string" } },
-        required: ["spreadsheetId"] } },
-      async (ctx, a) => {
-        const res = await ctx.http.get(`${SHEETS}/${encodeURIComponent(str(a.spreadsheetId))}`, {
-          // Without this the API returns the entire workbook including every cell.
-          query: { fields: "sheets.properties" },
-        });
-        return res.ok ? ok(res.body) : fail(res.body);
-      }),
-
-    t({ name: "read_sheet", description:
-        "Read cell values from a spreadsheet range in A1 notation, e.g. 'Config!A1:D50' or " +
-        "a bare tab name for the whole tab.", inputSchema: {
-        type: "object", properties: {
-          spreadsheetId: { type: "string" },
-          range: { type: "string", description: "A1 notation; a bare tab name reads that whole tab" },
-        }, required: ["spreadsheetId", "range"] } },
-      async (ctx, a) => {
-        const res = await ctx.http.get(
-          `${SHEETS}/${encodeURIComponent(str(a.spreadsheetId))}` +
-          `/values/${encodeURIComponent(str(a.range))}`,
-        );
-        return res.ok ? ok(res.body) : fail(res.body);
-      }),
-
-    t({ name: "read_presentation", description:
-        "Read a Google Slides deck by id. Returns the deck's text, slide by slide. " +
-        "Pass format: \"json\" only when you need the Slides API structure (element " +
-        "ids and geometry) -- it is far larger.", inputSchema: {
-        type: "object", properties: { presentationId: { type: "string" },
-          format: { type: "string", enum: ["text", "json"], description: "default text" } },
-        required: ["presentationId"] } },
-      async (ctx, a) => {
-        const res = await ctx.http.get(`${SLIDES}/${encodeURIComponent(str(a.presentationId))}`);
-        if (!res.ok) return fail(res.body);
-        return ok(str(a.format) === "json" ? res.body : presentationText(res.body));
-      }),
     t({ name: "download_file", description:
         "Download an uploaded (non-Google) file's content. Text files (.csv, .txt, .md, .json) " +
         "come back as text; pass base64: true for binary files (.pdf, .docx, .xlsx, images) and " +
@@ -386,6 +293,29 @@ export const googleDriveProvider: BuiltinProvider = {
           `${DRIVE}/${encodeURIComponent(str(a.fileId))}/permissions/${encodeURIComponent(str(a.permissionId))}`,
           { query: { supportsAllDrives: "true" } });
         return res.ok ? ok("permission removed") : fail(res.body);
+      }),
+    t({ name: "list_documents", description:
+        "List Google Docs, ONE page at a time. If the result carries a " +
+        "nextPageToken, there are more documents -- pass it back as pageToken and " +
+        "keep going until no token is returned. A count taken from a single page " +
+        "is not a total. Reaches every Doc the user can open.", inputSchema: {
+        type: "object", properties: { pageSize: { type: "number", description: "default 25" },
+          pageToken: { type: "string", description: "token from a previous result, to fetch the next page" } } } },
+      async (ctx, a) => {
+        const token = str(a.pageToken);
+        const res = await ctx.http.get(DRIVE, {
+          query: {
+            q: "mimeType='application/vnd.google-apps.document'",
+            pageSize: typeof a.pageSize === "number" ? a.pageSize : 25,
+            // nextPageToken must be named here. `fields` is a response mask, so a
+            // mask of files(...) alone drops Drive's own paging token -- leaving
+            // nothing to forward and making page one look like the whole set.
+            fields: "nextPageToken,files(id,name,modifiedTime)",
+            // Omitted rather than sent empty: Drive rejects a blank cursor.
+            ...(token ? { pageToken: token } : {}),
+          },
+        });
+        return res.ok ? ok(res.body) : fail(res.body);
       }),
   ],
 };

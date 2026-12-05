@@ -11,8 +11,8 @@ function http(calls: any[] = []): RestClient {
 const tool = (name: string) => googleCalendarProvider.tools.find((t) => t.def.name === name)!;
 
 describe("googleCalendarProvider", () => {
-  it("rides the google-drive connection; writes carry a gated verb", () => {
-    expect(googleCalendarProvider.id).toBe("google-drive");
+  it("rides its own google-calendar connection; writes carry a gated verb", () => {
+    expect(googleCalendarProvider.id).toBe("google-calendar");
     const writes = ["create_event", "update_event", "delete_event", "create_calendar"];
     for (const w of writes) expect(tool(w)).toBeDefined();
   });

@@ -31,7 +31,10 @@ describe("AppsService", () => {
 
   it("lists every registry entry with category and toolCount for builtin apps even when not connected", async () => {
     const apps = await built.apps.list(user);
-    expect(apps.map((a) => a.id).sort()).toEqual(["atlassian", "github", "google-drive", "slack"]);
+    expect(apps.map((a) => a.id).sort()).toEqual([
+      "atlassian", "figma", "github", "google-calendar", "google-docs", "google-drive",
+      "google-sheets", "google-slides", "slack",
+    ]);
     const atl = apps.find((a) => a.id === "atlassian")!;
     expect(atl).toMatchObject({ category: "productivity", state: "not_connected", kind: "builtin" });
     expect(atl.toolCount).toBe(jiraProvider.tools.length);

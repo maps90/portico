@@ -1,5 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { googleDriveProvider } from "./index.js";
+import { googleSheetsProvider } from "../google-sheets/index.js";
+import { googleSlidesProvider } from "../google-slides/index.js";
 import type { RestClient } from "../../../ports/builtin.js";
 
 function http(body: unknown, calls: any[] = []): RestClient {
@@ -11,18 +13,20 @@ function http(body: unknown, calls: any[] = []): RestClient {
     delete: async (url, init) => { calls.push(["DELETE", url, init]); return { status: 204, ok: true, body: null }; },
   };
 }
-const tool = (name: string) => googleDriveProvider.tools.find((t) => t.def.name === name)!;
+// list_sheets/read_sheet moved to gsheets and read_presentation to gslides in the
+// 5 Dec 2026 split; their tests stay here and find them in their new provider.
+const tool = (name: string) =>
+  [googleDriveProvider, googleSheetsProvider, googleSlidesProvider]
+    .flatMap((p) => p.tools).find((t) => t.def.name === name)!;
 
 describe("googleDriveProvider", () => {
-  it("shares the google-drive connection but keeps its own gdrive prefix", () => {
-    // Same connection id as googleDocsProvider on purpose: one Google OAuth
-    // client, one consent, one token. Only the tool prefix separates them.
+  it("binds to its own google-drive connection and serves only the Drive API", () => {
     expect(googleDriveProvider.id).toBe("google-drive");
     expect(googleDriveProvider.toolPrefix).toBe("gdrive");
     expect(googleDriveProvider.tools.map((t) => t.def.name).sort()).toEqual([
       "create_copy", "create_file", "create_folder", "create_permission", "create_upload_url", "delete_file",
-      "delete_permission", "download_file", "export_file", "get_file", "list_permissions",
-      "list_sheets", "read_presentation", "read_sheet", "search_files", "update_file",
+      "delete_permission", "download_file", "export_file", "get_file", "list_documents", "list_permissions",
+      "search_files", "update_file",
       "update_file_content",
     ]);
   });

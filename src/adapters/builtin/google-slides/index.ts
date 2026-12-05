@@ -2,11 +2,67 @@ import type { BuiltinProvider } from "../../../ports/builtin.js";
 import { SLIDES, enc, fail, objectId, ok, reply, str, t } from "../google-common.js";
 
 /**
- * Google Slides writes on the `google-drive` connection. Reading stays on
- * gdrive__read_presentation (pass format "json" there for element ids).
- *
- * Every tool name carries a mutation verb, so jean's approval gate asks first.
+ * Google Slides on its own `google-slides` connection (scope `presentations`, since the
+ * 5 Dec 2026 split). read_presentation moved here from gdrive (old name aliased until
+ * 2027-01-04); pass format "json" for element ids. Write tools carry a mutation verb.
  */
+
+type Node = Record<string, unknown>;
+const nodes = (v: unknown): Node[] => (Array.isArray(v) ? (v as Node[]) : []);
+const node = (v: unknown): Node => (v !== null && typeof v === "object" ? (v as Node) : {});
+
+/**
+ * The readable text of a Slides deck, slide by slide.
+ *
+ * Same reason get_document stopped returning raw Docs JSON: a presentation carries
+ * geometry, transforms and styling for every element, so the raw structure is
+ * enormous next to the words on the slides. Groups are walked recursively -- a
+ * grouped shape's text is otherwise dropped silently, which reads as an empty
+ * slide rather than as a parser that gave up.
+ *
+ * Speaker notes are included because they routinely carry the argument the slide
+ * only gestures at, and a reader asking "what does this deck say" wants them.
+ */
+const presentationText = (deck: unknown): string => {
+  const textOf = (el: unknown): string => {
+    const out: string[] = [];
+    const walk = (e: unknown): void => {
+      const n = node(e);
+      for (const te of nodes(node(node(n.shape).text).textElements)) {
+        const run = node(node(te).textRun).content;
+        if (typeof run === "string") out.push(run);
+      }
+      for (const row of nodes(node(n.table).tableRows)) {
+        for (const cell of nodes(node(row).tableCells)) {
+          for (const te of nodes(node(node(cell).text).textElements)) {
+            const run = node(node(te).textRun).content;
+            if (typeof run === "string") out.push(run);
+          }
+        }
+      }
+      for (const child of nodes(node(n.elementGroup).children)) walk(child);
+    };
+    walk(el);
+    return out.join("");
+  };
+
+  const d = node(deck);
+  const slides = nodes(d.slides);
+  const parts: string[] = [];
+  slides.forEach((slide, i) => {
+    const body = nodes(node(slide).pageElements).map(textOf).join("").trimEnd();
+    const notes = nodes(node(node(node(slide).slideProperties).notesPage).pageElements)
+      .map(textOf).join("").trim();
+    parts.push(
+      `# Slide ${i + 1} of ${slides.length}\n\n${body}` +
+      (notes ? `\n\n[speaker notes] ${notes}` : ""),
+    );
+  });
+  const text = parts.join("\n\n").replace(/\n{3,}/g, "\n\n").trimEnd();
+  return typeof d.title === "string" && d.title ? `${d.title}\n\n${text}` : text;
+};
+
+
 
 /** Which placeholder takes `title` and which takes `body`, per predefined layout. */
 const LAYOUTS: Record<string, { title?: string; body?: string }> = {
@@ -20,9 +76,21 @@ const LAYOUTS: Record<string, { title?: string; body?: string }> = {
 };
 
 export const googleSlidesProvider: BuiltinProvider = {
-  id: "google-drive",
+  id: "google-slides",
   toolPrefix: "gslides",
   tools: [
+    t({ name: "read_presentation", description:
+        "Read a Google Slides deck by id. Returns the deck's text, slide by slide. " +
+        "Pass format: \"json\" only when you need the Slides API structure (element " +
+        "ids and geometry) -- it is far larger.", inputSchema: {
+        type: "object", properties: { presentationId: { type: "string" },
+          format: { type: "string", enum: ["text", "json"], description: "default text" } },
+        required: ["presentationId"] } },
+      async (ctx, a) => {
+        const res = await ctx.http.get(`${SLIDES}/${encodeURIComponent(str(a.presentationId))}`);
+        if (!res.ok) return fail(res.body);
+        return ok(str(a.format) === "json" ? res.body : presentationText(res.body));
+      }),
     t({ name: "create_presentation", description:
         "Create an empty Google Slides deck (it starts with one title slide). Returns presentationId.",
         inputSchema: { type: "object", properties: { title: { type: "string" } }, required: ["title"] } },

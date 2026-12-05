@@ -69,4 +69,28 @@ describe("BuiltinToolsService", () => {
     expect(res!.isError).toBe(true);
     expect((res!.content[0] as any).text).toContain("https://p/connect/atlassian");
   });
+
+  describe("aliases (old tool names kept after the Google split)", () => {
+    const aliased = (now: Date) =>
+      new BuiltinToolsService({
+        providers: [provider], baseUrl: "https://p", makeHttp: () => fakeHttp,
+        access: { getFresh: async () => okConn("atlassian") } as any,
+        aliases: { "old__search": { to: "jira__search", until: new Date("2027-01-04T00:00:00Z") } },
+        now: () => now,
+      });
+
+    it("routes an old name to the new tool before `until`", async () => {
+      const res = await aliased(new Date("2026-12-10T00:00:00Z")).callTool(user, "old__search", {});
+      expect((res!.content as Array<{ text: string }>)[0]!.text).toBe("hit");
+    });
+
+    it("forgets the alias after `until`", async () => {
+      expect(await aliased(new Date("2027-01-05T00:00:00Z")).callTool(user, "old__search", {})).toBeNull();
+    });
+
+    it("never lists aliases", async () => {
+      const names = (await aliased(new Date("2026-12-10T00:00:00Z")).listTools(user)).map((t) => t.name);
+      expect(names).toEqual(["jira__search"]);
+    });
+  });
 });

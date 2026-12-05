@@ -1,3 +1,4 @@
+import { TOOL_ALIASES } from "../../adapters/builtin/aliases.js";
 import { existsSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -134,6 +135,7 @@ export function buildApp(deps: Dependencies): BuiltApp {
     access,
     makeHttp: (token) => bearerRestClient(token),
     baseUrl: settings.baseUrl,
+    aliases: TOOL_ALIASES,
   });
   const artifacts = new ArtifactsService({
     store: stores.artifactStore,

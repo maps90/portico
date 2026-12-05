@@ -2,11 +2,10 @@ import type { BuiltinProvider } from "../../../ports/builtin.js";
 import { SHEETS, enc, fail, grid, ok, reply, str, t } from "../google-common.js";
 
 /**
- * Google Sheets writes on the `google-drive` connection. Reading stays on
- * gdrive__list_sheets / gdrive__read_sheet, so these tools only create and change.
- *
- * Every tool name carries a mutation verb (create/update/append/delete), so jean's
- * approval gate, which classifies MCP calls by verb, asks before each one.
+ * Google Sheets on its own `google-sheets` connection (scope `spreadsheets`, since the
+ * 5 Dec 2026 split). list_sheets/read_sheet moved here from gdrive (old names are
+ * aliased until 2027-01-04). Every write tool's name carries a mutation verb, so jean's
+ * approval gate asks before each one.
  */
 const INPUT_OPTION = {
   type: "string", enum: ["USER_ENTERED", "RAW"],
@@ -18,9 +17,37 @@ const VALUES = {
 };
 
 export const googleSheetsProvider: BuiltinProvider = {
-  id: "google-drive",
+  id: "google-sheets",
   toolPrefix: "gsheets",
   tools: [
+    t({ name: "list_sheets", description:
+        "List a spreadsheet's tabs (title, sheetId/gid, dimensions) so read_sheet can name one.",
+        inputSchema: {
+        type: "object", properties: { spreadsheetId: { type: "string" } },
+        required: ["spreadsheetId"] } },
+      async (ctx, a) => {
+        const res = await ctx.http.get(`${SHEETS}/${encodeURIComponent(str(a.spreadsheetId))}`, {
+          // Without this the API returns the entire workbook including every cell.
+          query: { fields: "sheets.properties" },
+        });
+        return res.ok ? ok(res.body) : fail(res.body);
+      }),
+
+    t({ name: "read_sheet", description:
+        "Read cell values from a spreadsheet range in A1 notation, e.g. 'Config!A1:D50' or " +
+        "a bare tab name for the whole tab.", inputSchema: {
+        type: "object", properties: {
+          spreadsheetId: { type: "string" },
+          range: { type: "string", description: "A1 notation; a bare tab name reads that whole tab" },
+        }, required: ["spreadsheetId", "range"] } },
+      async (ctx, a) => {
+        const res = await ctx.http.get(
+          `${SHEETS}/${encodeURIComponent(str(a.spreadsheetId))}` +
+          `/values/${encodeURIComponent(str(a.range))}`,
+        );
+        return res.ok ? ok(res.body) : fail(res.body);
+      }),
+
     t({ name: "create_spreadsheet", description:
         "Create a Google Sheet. Optionally name its tabs. Returns spreadsheetId and URL.",
         inputSchema: { type: "object", properties: {
