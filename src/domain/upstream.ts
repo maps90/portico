@@ -40,12 +40,32 @@ export interface UpstreamEntry {
   toolPrefix: string;
   /** "proxied" = forward to a remote MCP (`mcpUrl`); "builtin" = tools implemented in-process. */
   kind: "proxied" | "builtin";
+  /**
+   * How Portico gets a credential. "oauth" (default): the user connects and Portico
+   * stores their grant. "portico-jwt": a per-call RS256 token for the viewer's email,
+   * signed by Portico (Grafana, Superset). "static": one shared token from env
+   * (ClickHouse). The last two are *built-in*: no Connect step, every member has them.
+   */
+  auth?: "oauth" | "portico-jwt" | "static";
+  /** Base URL of an internal service a builtin provider calls (Grafana). */
+  apiUrl?: string;
+  /** Shared token for `auth: "static"`. */
+  staticToken?: string;
+  /** Send the credential raw in this header instead of `Authorization: Bearer`. */
+  authHeader?: string;
   oauth: UpstreamOAuth;
 }
 
 /** A read-only view over the configured upstreams. */
+/** True for apps every member has without a Connect step. */
+export const isBuiltIn = (e: UpstreamEntry): boolean => e.auth === "portico-jwt" || e.auth === "static";
+
 export class Registry {
-  constructor(private readonly entries: Map<string, UpstreamEntry>) {}
+  constructor(
+    private readonly entries: Map<string, UpstreamEntry>,
+    /** Whether Portico can sign per-user tokens (PORTICO_INTERNAL_JWT_PRIVATE_KEY set). */
+    private readonly jwtSigningConfigured = false,
+  ) {}
 
   get(id: string): UpstreamEntry | undefined {
     return this.entries.get(id);
@@ -63,6 +83,11 @@ export class Registry {
   isConfigured(id: string): boolean {
     const e = this.entries.get(id);
     if (!e) return false;
+    if (e.auth === "portico-jwt" || e.auth === "static") {
+      const target = e.kind === "builtin" ? e.apiUrl ?? "" : e.mcpUrl;
+      if (target === "") return false;
+      return e.auth === "static" ? (e.staticToken ?? "") !== "" : this.jwtSigningConfigured;
+    }
     const credsOk =
       e.oauth.clientId !== "" &&
       e.oauth.clientSecret !== "" &&

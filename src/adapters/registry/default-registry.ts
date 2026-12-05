@@ -29,6 +29,8 @@ interface Seed {
   refreshUrl?: string;
   /** Read CLIENT_ID/SECRET from this other id's env keys (one OAuth client, many apps). */
   credsFrom?: string;
+  auth?: "portico-jwt" | "static";
+  authHeader?: string;
 }
 
 const GOOGLE_SCOPE = "https://www.googleapis.com/auth/";
@@ -168,6 +170,55 @@ const SEEDS: Seed[] = [
     scopes: ["current_user:read", "file_content:read", "file_comments:read", "file_comments:write"],
     scopeSeparator: ",",
   },
+  // Built-in apps: no Connect step, every signed-in member has them. URLs come from
+  // env (PORTICO_UPSTREAM_<ID>_URL / _MCP_URL); unset = Not configured.
+  {
+    // Grafana HTTP API as the viewer: Grafana's auth.jwt verifies Portico's token
+    // (header X-Portico-JWT, aud "grafana") and maps its email to the user's own
+    // Grafana account, so dashboards, datasources and folders follow their role.
+    id: "grafana",
+    displayName: "Grafana",
+    category: "observability",
+    description: "Dashboards, Prometheus and Loki queries, alert rules and firing alerts — as you.",
+    kind: "builtin",
+    defaultMcpUrl: "",
+    toolPrefix: "grafana",
+    authorizationUrl: "",
+    tokenUrl: "",
+    scopes: [],
+    auth: "portico-jwt",
+    authHeader: "X-Portico-JWT",
+  },
+  {
+    // Superset's own MCP server (superset mcp run) with MCP_AUTH_ENABLED: it verifies
+    // Portico's token (aud "superset") and runs as the Superset user with that email.
+    id: "superset",
+    displayName: "Superset",
+    category: "data",
+    description: "Charts, dashboards, datasets and SQL in Superset — with your own Superset permissions.",
+    kind: "proxied",
+    defaultMcpUrl: "",
+    toolPrefix: "superset",
+    authorizationUrl: "",
+    tokenUrl: "",
+    scopes: [],
+    auth: "portico-jwt",
+  },
+  {
+    // mcp-clickhouse, read-only user mcp_readonly limited to the reporting marts. It has
+    // no per-person users, so every member queries as that one shared account.
+    id: "clickhouse",
+    displayName: "ClickHouse",
+    category: "data",
+    description: "Read-only SQL on the reporting marts (shared account, mart tables only).",
+    kind: "proxied",
+    defaultMcpUrl: "",
+    toolPrefix: "clickhouse",
+    authorizationUrl: "",
+    tokenUrl: "",
+    scopes: [],
+    auth: "static",
+  },
   {
     // A Slack *user* token (xoxp-), served in-process by slackProvider (slack__*).
     // User, not bot, on purpose: a reply posts under the name of whoever clicked
@@ -229,6 +280,10 @@ export function buildRegistry(env: Record<string, string | undefined>): Registry
     entries.set(s.id, {
       id: s.id,
       displayName: s.displayName,
+      auth: s.auth ?? "oauth",
+      ...(s.auth && s.kind === "builtin" ? { apiUrl: env[envKey(s.id, "URL")] ?? "" } : {}),
+      ...(s.auth === "static" ? { staticToken: env[envKey(s.id, "TOKEN")] ?? "" } : {}),
+      ...(s.authHeader ? { authHeader: s.authHeader } : {}),
       category: s.category,
       description: s.description,
       mcpUrl: env[envKey(s.id, "MCP_URL")] ?? s.defaultMcpUrl,
@@ -249,5 +304,5 @@ export function buildRegistry(env: Record<string, string | undefined>): Registry
       },
     });
   }
-  return new Registry(entries);
+  return new Registry(entries, Boolean(env.PORTICO_INTERNAL_JWT_PRIVATE_KEY));
 }

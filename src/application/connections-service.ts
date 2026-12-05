@@ -1,8 +1,8 @@
 import type { ConnectionVault } from "../ports/connections.js";
 import type { User } from "../ports/identity.js";
-import type { Registry } from "../domain/upstream.js";
+import { isBuiltIn, type Registry } from "../domain/upstream.js";
 
-export type ConnectionState = "connected" | "expired" | "not_connected" | "unavailable";
+export type ConnectionState = "connected" | "expired" | "not_connected" | "unavailable" | "built_in";
 
 export interface ConnectionInfo {
   id: string;
@@ -51,6 +51,15 @@ export class ConnectionsService {
       (await this.deps.vault.list(user.id)).map((c) => [c.upstreamId, c]),
     );
     return this.deps.registry.list().map((entry) => {
+      if (isBuiltIn(entry)) {
+        // No grant to show: every member has these, or nobody does.
+        return {
+          id: entry.id,
+          displayName: entry.displayName,
+          toolPrefix: entry.toolPrefix,
+          state: this.deps.registry.isConfigured(entry.id) ? "built_in" : "unavailable",
+        };
+      }
       const conn = conns.get(entry.id);
       let state: ConnectionState;
       if (!this.deps.registry.isConfigured(entry.id)) state = "unavailable";
@@ -80,7 +89,8 @@ export class ConnectionsService {
   }
 
   async disconnect(user: User, upstreamId: string): Promise<boolean> {
-    if (!this.deps.registry.get(upstreamId)) return false;
+    const entry = this.deps.registry.get(upstreamId);
+    if (!entry || isBuiltIn(entry)) return false;
     await this.deps.vault.delete(user.id, upstreamId);
     return true;
   }
