@@ -15,10 +15,16 @@ const SPLIT: [id: string, scope: string][] = [
  * such grant to every new app whose scope it already holds, so nobody loses Calendar,
  * Docs, Sheets or Slides tools on deploy. Rows are copied as-is (same encrypted
  * tokens; Google refresh tokens are reusable), never overwrite an existing row, and
- * the `google-drive` row is untouched. Idempotent: safe at every boot.
+ * the `google-drive` row is untouched. Runs once (marker in portico_migrations).
  * Returns how many rows were copied.
  */
+const MARKER = "google-split-2026-12";
+
 export async function migrateGoogleSplit(pool: Pool): Promise<number> {
+  // Once only. Re-running at every boot would copy the old wide google-drive grant
+  // back into an app the user has since disconnected.
+  const done = await pool.query(`SELECT 1 FROM portico_migrations WHERE name = $1`, [MARKER]);
+  if ((done.rowCount ?? 0) > 0) return 0;
   let copied = 0;
   for (const [id, scope] of SPLIT) {
     const res = await pool.query(
@@ -32,5 +38,6 @@ export async function migrateGoogleSplit(pool: Pool): Promise<number> {
     );
     copied += res.rowCount ?? 0;
   }
+  await pool.query(`INSERT INTO portico_migrations (name) VALUES ($1) ON CONFLICT DO NOTHING`, [MARKER]);
   return copied;
 }
