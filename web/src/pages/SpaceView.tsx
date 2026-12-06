@@ -21,6 +21,9 @@ interface CallMsg {
   args: Record<string, unknown>;
 }
 
+const currentTheme = (): "light" | "dark" =>
+  document.documentElement.getAttribute("data-theme") === "dark" ? "dark" : "light";
+
 interface AskRequest {
   tool: SpaceTool;
   args: Record<string, unknown>;
@@ -139,8 +142,18 @@ export function SpaceView(): JSX.Element {
     port.current = channel.port1;
     channel.port1.onmessage = (e) => handlerRef.current(e.data as Partial<CallMsg>);
     // "*" because the sandboxed frame's origin is opaque; the port is the secret.
-    frame.current?.contentWindow?.postMessage({ type: "portico:port" }, "*", [channel.port2]);
+    // The viewer's theme rides along so a Space using portico-space-1.1.0 matches Portico.
+    frame.current?.contentWindow?.postMessage({ type: "portico:port", theme: currentTheme() }, "*", [channel.port2]);
   };
+
+  // Keep the Space's theme in step when the viewer flips Portico's theme toggle.
+  useEffect(() => {
+    const observer = new MutationObserver(() =>
+      port.current?.postMessage({ type: "portico:theme", theme: currentTheme() }),
+    );
+    observer.observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
+    return () => observer.disconnect();
+  }, []);
 
   // A new version (reload) starts a new frame and a new channel.
   useEffect(() => {
@@ -257,7 +270,7 @@ export function SpaceView(): JSX.Element {
           src={`/s/${encodeURIComponent(slug)}/raw?v=${space.version}`}
           sandbox="allow-scripts"
           onLoad={onFrameLoad}
-          className="min-h-[70dvh] w-full flex-1 rounded-card border border-line bg-white"
+          className="min-h-[70dvh] w-full flex-1 rounded-card border border-line bg-bg"
         />
       )}
 

@@ -145,6 +145,8 @@ describe("Spaces over HTTP and MCP", () => {
     expect(raw.headers.get("content-security-policy")).toContain("connect-src 'none'");
     // Sandboxed by its own CSP too, so a browser without Sec-Fetch-Dest still can't run it on our origin.
     expect(raw.headers.get("content-security-policy")).toContain("sandbox allow-scripts");
+    // Our own font (Spaces stylesheet) loads; still no other origin.
+    expect(raw.headers.get("content-security-policy")).toMatch(/font-src data: 'self' http:\/\/localhost/);
     expect(await raw.text()).toBe(HTML);
     const top = await fetch(`${origin}/s/${slug}/raw`, { headers: { cookie: benCookie, "sec-fetch-dest": "document" }, redirect: "manual" });
     expect(top.status).toBe(302);
