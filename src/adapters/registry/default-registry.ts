@@ -211,7 +211,7 @@ const SEEDS: Seed[] = [
     id: "clickhouse",
     displayName: "ClickHouse",
     category: "data",
-    description: "Read-only SQL on the reporting marts (shared account, mart tables only; allowlisted people only).",
+    description: "Read-only SQL on the reporting marts. Allowlisted people only: the marts hold patient data.",
     kind: "proxied",
     defaultMcpUrl: "",
     toolPrefix: "clickhouse",

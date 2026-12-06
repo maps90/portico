@@ -70,4 +70,14 @@ describe("AppsService", () => {
     expect(ch.state).toBe("built_in");
     expect(ch.toolCount).toBeNull();
   });
+
+  it("marks an allowlisted app as restricted, others not", async () => {
+    Object.assign(process.env, env, { PORTICO_UPSTREAM_CLICKHOUSE_ALLOWED_EMAILS: "c@okadoc.com" });
+    const b = buildApp({ settings: loadConfig(process.env), pool: null });
+    delete process.env.PORTICO_UPSTREAM_CLICKHOUSE_ALLOWED_EMAILS;
+    const u = await b.stores.users.upsertByIdentity({ issuer: "i", subject: "s10", email: "c@okadoc.com" });
+    const apps = await b.apps.list(u);
+    expect(apps.find((a) => a.id === "clickhouse")!.restricted).toBe(true);
+    expect(apps.find((a) => a.id === "grafana")!.restricted).toBe(false);
+  });
 });

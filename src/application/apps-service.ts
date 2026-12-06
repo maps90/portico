@@ -16,6 +16,8 @@ export interface AppSummary {
   kind: "proxied" | "builtin";
   /** "oauth" = you connect it; "portico-jwt" = built in, runs as you; "static" = built in, shared account. */
   auth: "oauth" | "portico-jwt" | "static";
+  /** Only allowlisted people may use it (ClickHouse). */
+  restricted: boolean;
   state: ConnectionState;
   connectUrl?: string;
   missingScopes?: string[];
@@ -92,6 +94,7 @@ export class AppsService {
         category: entry.category,
         kind: entry.kind,
         auth: entry.auth ?? "oauth",
+        restricted: !!entry.requiresAllowlist || (entry.allowedEmails?.length ?? 0) > 0,
         state: c.state,
         ...(c.connectUrl ? { connectUrl: c.connectUrl } : {}),
         ...(c.missingScopes ? { missingScopes: c.missingScopes } : {}),
