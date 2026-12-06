@@ -121,7 +121,7 @@ export function Apps(): JSX.Element {
                 </div>
                 <p className="line-clamp-2 flex-1 text-[13px] text-fg-muted">{a.description}</p>
                 <div>
-                  <StatePill state={a.state} />
+                  <StatePill state={a.state} restricted={a.restricted} />
                 </div>
               </Link>
             </li>
