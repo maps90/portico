@@ -31,6 +31,7 @@ interface Seed {
   credsFrom?: string;
   auth?: "portico-jwt" | "static";
   authHeader?: string;
+  requiresAllowlist?: boolean;
 }
 
 const GOOGLE_SCOPE = "https://www.googleapis.com/auth/";
@@ -210,7 +211,7 @@ const SEEDS: Seed[] = [
     id: "clickhouse",
     displayName: "ClickHouse",
     category: "data",
-    description: "Read-only SQL on the reporting marts (shared account, mart tables only).",
+    description: "Read-only SQL on the reporting marts (shared account, mart tables only; allowlisted people only).",
     kind: "proxied",
     defaultMcpUrl: "",
     toolPrefix: "clickhouse",
@@ -218,6 +219,10 @@ const SEEDS: Seed[] = [
     tokenUrl: "",
     scopes: [],
     auth: "static",
+    // The marts include patient name, email, phone, DOB, ID number and MRN
+    // (mart_all_appointments), and this account has no per-person control: only the
+    // emails in PORTICO_UPSTREAM_CLICKHOUSE_ALLOWED_EMAILS may use it. Unset = nobody.
+    requiresAllowlist: true,
   },
   {
     // A Slack *user* token (xoxp-), served in-process by slackProvider (slack__*).
@@ -284,6 +289,12 @@ export function buildRegistry(env: Record<string, string | undefined>): Registry
       ...(s.auth && s.kind === "builtin" ? { apiUrl: env[envKey(s.id, "URL")] ?? "" } : {}),
       ...(s.auth === "static" ? { staticToken: env[envKey(s.id, "TOKEN")] ?? "" } : {}),
       ...(s.authHeader ? { authHeader: s.authHeader } : {}),
+      ...(s.requiresAllowlist ? { requiresAllowlist: true } : {}),
+      ...(() => {
+        const list = (env[envKey(s.id, "ALLOWED_EMAILS")] ?? "")
+          .split(/[\s,]+/).map((x) => x.trim().toLowerCase()).filter(Boolean);
+        return list.length || s.requiresAllowlist ? { allowedEmails: list } : {};
+      })(),
       category: s.category,
       description: s.description,
       mcpUrl: env[envKey(s.id, "MCP_URL")] ?? s.defaultMcpUrl,

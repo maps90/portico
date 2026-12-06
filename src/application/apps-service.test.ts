@@ -56,6 +56,7 @@ describe("AppsService", () => {
     Object.assign(process.env, env, {
       PORTICO_UPSTREAM_CLICKHOUSE_MCP_URL: "http://127.0.0.1:9/mcp",
       PORTICO_UPSTREAM_CLICKHOUSE_TOKEN: "t".repeat(40),
+      PORTICO_UPSTREAM_CLICKHOUSE_ALLOWED_EMAILS: "c@okadoc.com",
     });
     const b = buildApp({
       settings: loadConfig(process.env), pool: null,
@@ -63,6 +64,7 @@ describe("AppsService", () => {
     });
     delete process.env.PORTICO_UPSTREAM_CLICKHOUSE_MCP_URL;
     delete process.env.PORTICO_UPSTREAM_CLICKHOUSE_TOKEN;
+    delete process.env.PORTICO_UPSTREAM_CLICKHOUSE_ALLOWED_EMAILS;
     const u = await b.stores.users.upsertByIdentity({ issuer: "i", subject: "s9", email: "c@okadoc.com" });
     const ch = (await b.apps.list(u)).find((a) => a.id === "clickhouse")!;
     expect(ch.state).toBe("built_in");

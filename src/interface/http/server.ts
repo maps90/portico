@@ -165,6 +165,7 @@ export function buildApp(deps: Dependencies): BuiltApp {
     },
     baseUrl: settings.baseUrl,
     aliases: TOOL_ALIASES,
+    registry,
   });
   const artifacts = new ArtifactsService({
     store: stores.artifactStore,

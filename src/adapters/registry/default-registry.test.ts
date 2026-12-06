@@ -202,4 +202,21 @@ describe("built-in apps (no Connect step)", () => {
   it("oauth apps keep auth: oauth", () => {
     expect(buildRegistry({}).get("atlassian")!.auth).toBe("oauth");
   });
+
+  describe("allowlist", () => {
+    it("clickhouse requires an allowlist (fail closed) and parses it lowercased", () => {
+      const reg = buildRegistry({ PORTICO_UPSTREAM_CLICKHOUSE_ALLOWED_EMAILS: " Dimas@Okadoc.com, a@okadoc.com ,," });
+      expect(reg.get("clickhouse")!.allowedEmails).toEqual(["dimas@okadoc.com", "a@okadoc.com"]);
+      expect(reg.allows("clickhouse", "DIMAS@okadoc.com")).toBe(true);
+      expect(reg.allows("clickhouse", "b@okadoc.com")).toBe(false);
+      expect(reg.allows("clickhouse", null)).toBe(false);
+      expect(buildRegistry({}).allows("clickhouse", "dimas@okadoc.com")).toBe(false);
+    });
+    it("apps without an allowlist allow everyone", () => {
+      expect(buildRegistry({}).allows("grafana", "x@okadoc.com")).toBe(true);
+    });
+    it("any app can be given an allowlist by env", () => {
+      expect(buildRegistry({ PORTICO_UPSTREAM_GRAFANA_ALLOWED_EMAILS: "x@okadoc.com" }).allows("grafana", "y@okadoc.com")).toBe(false);
+    });
+  });
 });

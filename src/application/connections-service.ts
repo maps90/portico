@@ -2,7 +2,14 @@ import type { ConnectionVault } from "../ports/connections.js";
 import type { User } from "../ports/identity.js";
 import { isBuiltIn, type Registry } from "../domain/upstream.js";
 
-export type ConnectionState = "connected" | "expired" | "not_connected" | "unavailable" | "built_in";
+export type ConnectionState =
+  | "connected"
+  | "expired"
+  | "not_connected"
+  | "unavailable"
+  | "built_in"
+  /** The app has an allowlist and this person is not on it. */
+  | "not_allowed";
 
 export interface ConnectionInfo {
   id: string;
@@ -51,8 +58,11 @@ export class ConnectionsService {
       (await this.deps.vault.list(user.id)).map((c) => [c.upstreamId, c]),
     );
     return this.deps.registry.list().map((entry) => {
+      if (!this.deps.registry.allows(entry.id, user.email)) {
+        return { id: entry.id, displayName: entry.displayName, toolPrefix: entry.toolPrefix, state: "not_allowed" };
+      }
       if (isBuiltIn(entry)) {
-        // No grant to show: every member has these, or nobody does.
+        // No grant to show: everyone allowed has these, or nobody does.
         return {
           id: entry.id,
           displayName: entry.displayName,

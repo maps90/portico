@@ -69,6 +69,7 @@ on Jira. `make` on its own lists every target.
 | `PORTICO_INTERNAL_JWT_PRIVATE_KEY` | Optional. PKCS#8 RSA key (`openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:2048`) that signs 5-minute per-user tokens for Grafana and Superset; public half at `/.well-known/jwks.json`. A single line with literal `\n` works. Can act as any existing Grafana/Superset user: guard it like an admin credential. |
 | `PORTICO_UPSTREAM_GRAFANA_URL` / `_SUPERSET_MCP_URL` / `_CLICKHOUSE_MCP_URL` | Optional. In-cluster URLs of the built-in apps. |
 | `PORTICO_UPSTREAM_CLICKHOUSE_TOKEN` | Optional. The `mcp-clickhouse` bearer (shared read-only account). |
+| `PORTICO_UPSTREAM_<ID>_ALLOWED_EMAILS` | Optional per app: comma-separated emails who may use it; everyone else sees *Not available to you* and gets no tools. **ClickHouse requires it** (fails closed: unset = nobody), because its marts hold patient name, email, phone, DOB, ID number and MRN under one shared account. |
 
 `make setup` generates `PORTICO_ENCRYPTION_KEY` and `PORTICO_SESSION_SECRET` for you.
 GitHub follows the same `PORTICO_UPSTREAM_<ID>_*` pattern and simply shows as

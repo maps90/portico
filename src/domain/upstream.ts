@@ -53,6 +53,13 @@ export interface UpstreamEntry {
   staticToken?: string;
   /** Send the credential raw in this header instead of `Authorization: Bearer`. */
   authHeader?: string;
+  /**
+   * Only these emails (lowercased) may use the app. From PORTICO_UPSTREAM_<ID>_ALLOWED_EMAILS.
+   * Absent/empty = everyone, unless `requiresAllowlist`.
+   */
+  allowedEmails?: string[];
+  /** Fail closed: with no allowlist set, nobody may use the app (ClickHouse: patient data). */
+  requiresAllowlist?: boolean;
   oauth: UpstreamOAuth;
 }
 
@@ -66,6 +73,15 @@ export class Registry {
     /** Whether Portico can sign per-user tokens (PORTICO_INTERNAL_JWT_PRIVATE_KEY set). */
     private readonly jwtSigningConfigured = false,
   ) {}
+
+  /** May the person with this email use the app? (Allowlist check only; not configuration.) */
+  allows(id: string, email: string | null | undefined): boolean {
+    const e = this.entries.get(id);
+    if (!e) return false;
+    const list = e.allowedEmails ?? [];
+    if (list.length === 0) return !e.requiresAllowlist;
+    return !!email && list.includes(email.trim().toLowerCase());
+  }
 
   get(id: string): UpstreamEntry | undefined {
     return this.entries.get(id);

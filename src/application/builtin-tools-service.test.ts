@@ -2,6 +2,7 @@ import { describe, it, expect } from "vitest";
 import { BuiltinToolsService } from "./builtin-tools-service.js";
 import type { BuiltinProvider, RestClient } from "../ports/builtin.js";
 import type { Connection } from "../ports/connections.js";
+import { Registry, type UpstreamEntry } from "../domain/upstream.js";
 
 const user = { id: "u1", email: "a@okadoc.com" } as any;
 const okConn = (id: string): Connection => ({
@@ -92,5 +93,19 @@ describe("BuiltinToolsService", () => {
       const names = (await aliased(new Date("2026-12-10T00:00:00Z")).listTools(user)).map((t) => t.name);
       expect(names).toEqual(["jira__search"]);
     });
+  });
+
+  it("a built-in app with no credential says it is not available, not 'connect'", async () => {
+    const grafana: UpstreamEntry = { id: "atlassian", displayName: "Grafana", mcpUrl: "", toolPrefix: "jira", kind: "builtin",
+      auth: "portico-jwt", oauth: { authorizationUrl: "", tokenUrl: "", scopes: [], clientId: "", clientSecret: "" } };
+    const s = new BuiltinToolsService({
+      providers: [provider], baseUrl: "https://p", makeHttp: () => fakeHttp,
+      access: { getFresh: async () => null } as any,
+      registry: new Registry(new Map([["atlassian", grafana]])),
+    });
+    const res = await s.callTool(user, "jira__search", {});
+    const text = (res!.content as Array<{ text: string }>)[0]!.text;
+    expect(text).toMatch(/not available to you/);
+    expect(text).not.toMatch(/\/connect\//);
   });
 });
