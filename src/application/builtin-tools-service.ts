@@ -3,6 +3,7 @@ import type { User } from "../ports/identity.js";
 import type { BuiltinProvider, RestClient } from "../ports/builtin.js";
 import type { AccessTokenProvider } from "./access.js";
 import { namespaceTool, parseTool } from "../domain/tool-names.js";
+import type { Registry } from "../domain/upstream.js";
 
 export interface BuiltinDeps {
   providers: BuiltinProvider[];
@@ -12,6 +13,8 @@ export interface BuiltinDeps {
   baseUrl: string;
   /** Old names still served (never listed) until a date: see adapters/builtin/aliases.ts. */
   aliases?: Record<string, { to: string; until: Date }>;
+  /** To tell built-in / allowlisted apps apart from ones the user simply hasn't connected. */
+  registry?: Registry;
   now?: () => Date;
 }
 
@@ -64,6 +67,13 @@ export class BuiltinToolsService {
     const tool = provider.tools.find((t) => t.def.name === parsed.name);
     if (!tool) return errorResult(`Unknown tool '${name}'.`);
     const fresh = await this.deps.access.getFresh(user.id, provider.id);
+    const entry = this.deps.registry?.get(provider.id);
+    if (!fresh && entry && (entry.auth === "static" || entry.auth === "portico-jwt" || !this.deps.registry!.allows(entry.id, user.email))) {
+      return errorResult(
+        `'${entry.displayName}' is not available to you on this Portico: it is not configured, ` +
+          "or you are not on its allowlist. Ask a Portico admin.",
+      );
+    }
     if (!fresh) {
       return errorResult(
         `'${provider.id}' is not connected (or its authorization expired). ` +

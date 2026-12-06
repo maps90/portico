@@ -29,6 +29,11 @@ export class AccessTokenProvider {
 
   async getFresh(userId: string, upstreamId: string): Promise<Connection | null> {
     const entry = this.deps.registry.get(upstreamId);
+    // Allowlisted apps: no credential at all for someone off the list, whatever the app's kind.
+    if (entry && (entry.requiresAllowlist || (entry.allowedEmails?.length ?? 0) > 0)) {
+      const user = await this.deps.users?.getById(userId);
+      if (!this.deps.registry.allows(upstreamId, user?.email)) return null;
+    }
     if (entry?.auth === "static" || entry?.auth === "portico-jwt") {
       return this.builtIn(userId, upstreamId);
     }

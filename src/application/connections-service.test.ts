@@ -193,4 +193,24 @@ describe("granted scopes", () => {
       expect(await s.disconnect(user, "clickhouse")).toBe(false);
     });
   });
+
+  describe("allowlisted built-in apps", () => {
+    const vault = new InMemoryConnectionVault();
+    const ch = (allowed: string[]): UpstreamEntry => ({
+      ...entry("clickhouse", false), auth: "static", kind: "proxied", mcpUrl: "http://ch/mcp",
+      staticToken: "t".repeat(40), requiresAllowlist: true, allowedEmails: allowed,
+    });
+    const u = (email: string | null): User => ({ ...user, email });
+
+    it("shows not_allowed to someone off the list, built_in to someone on it", async () => {
+      const s = new ConnectionsService({ registry: new Registry(new Map([["clickhouse", ch(["a@okadoc.com"])]])), vault, baseUrl: "https://p" });
+      expect((await s.list(u("b@okadoc.com")))[0]!.state).toBe("not_allowed");
+      expect((await s.list(u("A@okadoc.com")))[0]!.state).toBe("built_in");
+    });
+
+    it("an empty list allows nobody", async () => {
+      const s = new ConnectionsService({ registry: new Registry(new Map([["clickhouse", ch([])]])), vault, baseUrl: "https://p" });
+      expect((await s.list(u("a@okadoc.com")))[0]!.state).toBe("not_allowed");
+    });
+  });
 });

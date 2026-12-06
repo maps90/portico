@@ -84,6 +84,12 @@ export class ProxyService {
     }
 
     const fresh = await this.deps.access.getFresh(user.id, entry.id);
+    if (!fresh && (entry.auth === "static" || entry.auth === "portico-jwt" || !this.deps.registry.allows(entry.id, user.email))) {
+      return errorResult(
+        `'${entry.displayName}' is not available to you on this Portico: it is not configured, ` +
+          "or you are not on its allowlist. Ask a Portico admin.",
+      );
+    }
     if (!fresh) {
       return errorResult(
         `'${entry.displayName}' is not connected (or its authorization expired). ` +

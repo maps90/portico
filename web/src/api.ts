@@ -14,7 +14,7 @@ export interface Me {
   tokens: TokenSummary[];
 }
 
-export type ConnectionState = "connected" | "expired" | "not_connected" | "unavailable" | "built_in";
+export type ConnectionState = "connected" | "expired" | "not_connected" | "unavailable" | "built_in" | "not_allowed";
 
 export interface AppSummary {
   id: string;

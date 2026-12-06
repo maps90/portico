@@ -7,6 +7,7 @@ const STATE: Record<ConnectionState, { label: string; className: string }> = {
   not_connected: { label: "Not connected", className: "badge" },
   unavailable: { label: "Not configured", className: "badge" },
   built_in: { label: "Built-in", className: "badge badge-connected" },
+  not_allowed: { label: "Not available to you", className: "badge" },
 };
 
 /** The env keys an operator must set to make an unconfigured service linkable. */

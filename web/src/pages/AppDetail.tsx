@@ -110,7 +110,11 @@ export function AppDetailPage(): JSX.Element {
         {app.state === "unavailable" && app.auth === "oauth" ? (
           <p className="mt-4 text-[13px] text-fg-muted">{envHint(app.id)}</p>
         ) : null}
-        {app.auth !== "oauth" ? (
+        {app.state === "not_allowed" ? (
+          <p className="mt-4 text-[13px] text-fg-muted">
+            Only people on this app's allowlist can use it. Ask a Portico admin if you need access.
+          </p>
+        ) : app.auth !== "oauth" ? (
           <p className="mt-4 text-[13px] text-fg-muted">
             {app.state === "unavailable"
               ? "Built in, but not configured on this Portico yet."

@@ -143,4 +143,36 @@ describe("ProxyService — built-in proxied apps", () => {
     await svc.callTool(user, "clickhouse__create_issue", {});
     expect(gateway.calls[0]!.token).toBe("S".repeat(40));
   });
+
+describe("ProxyService — allowlisted built-in apps", () => {
+  const ch: UpstreamEntry = { ...entry("clickhouse", "clickhouse"), auth: "static", staticToken: "S".repeat(40), requiresAllowlist: true, allowedEmails: ["a@okadoc.com"] };
+  const make = () => {
+    const reg = new Registry(new Map([["clickhouse", ch]]));
+    const vault = new InMemoryConnectionVault();
+    const gateway = new FakeGateway();
+    const users = { getById: async (id: string) => ({ ...user, id, email: id === "ok" ? "a@okadoc.com" : "b@okadoc.com" }) } as any;
+    const access = new AccessTokenProvider({ vault, oauthClient: new NoRefresh(), registry: reg, users });
+    return { svc: new ProxyService({ registry: reg, vault, access, gateway, baseUrl: "https://portico" }), gateway };
+  };
+
+  it("lists and runs for someone on the list", async () => {
+    const { svc, gateway } = make();
+    const me = { ...user, id: "ok", email: "a@okadoc.com" };
+    expect((await svc.listTools(me)).tools.map((t) => t.name)).toEqual(["clickhouse__create_issue"]);
+    await svc.callTool(me, "clickhouse__create_issue", {});
+    expect(gateway.calls).toHaveLength(1);
+  });
+
+  it("hides the tools from someone off the list and refuses their call without a connect link", async () => {
+    const { svc, gateway } = make();
+    const other = { ...user, id: "no", email: "b@okadoc.com" };
+    expect((await svc.listTools(other)).tools).toEqual([]);
+    const res = await svc.callTool(other, "clickhouse__create_issue", {});
+    expect(res.isError).toBe(true);
+    const text = (res.content as Array<{ text: string }>)[0]!.text;
+    expect(text).toMatch(/not available to you/);
+    expect(text).not.toMatch(/connect/);
+    expect(gateway.calls).toHaveLength(0);
+  });
+});
 });
