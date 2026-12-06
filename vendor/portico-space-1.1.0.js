@@ -3,7 +3,9 @@
  *   <link rel="stylesheet" href="/vendor/portico-space-1.1.0.css">
  *   <script src="/vendor/portico-space-1.1.0.js"></script>
  * 1.1.0 adds: the viewer's light/dark theme (data-theme on <html>, kept in sync),
- * portico.theme, portico.onTheme(fn) and portico.colors() for chart series.
+ * portico.theme, portico.onTheme(fn) and portico.colors() for chart series, and deep
+ * links: portico.params() / portico.setParams({...}) keep state in the Space's URL so
+ * "Copy link" shares exactly what the viewer sees.
  *
  * The page runs in an opaque-origin sandbox with no network. portico.call() asks
  * Portico's trusted shell (the parent page) to run a tool as the person viewing the
@@ -19,6 +21,8 @@
   var queued = [];
 
   var themeListeners = [];
+  var params = {};
+  var readyListeners = [];
   function applyTheme(theme) {
     if (theme !== "light" && theme !== "dark") return;
     document.documentElement.setAttribute("data-theme", theme);
@@ -47,7 +51,10 @@
     if (!m || m.type !== "portico:port" || !event.ports || !event.ports[0]) return;
     port = event.ports[0];
     port.onmessage = onResult;
+    if (m.params && typeof m.params === "object") params = m.params;
     applyTheme(m.theme);
+    readyListeners.forEach(function (fn) { try { fn(); } catch (e) { /* listener bug */ } });
+    readyListeners = [];
     queued.forEach(function (msg) { port.postMessage(msg); });
     queued = [];
   });
@@ -97,6 +104,22 @@
       var cs = getComputedStyle(document.documentElement);
       return [1, 2, 3, 4, 5, 6].map(function (i) { return cs.getPropertyValue("--chart-" + i).trim(); });
     },
+    /** Deep-link state from the Space's URL (strings only). Read it in portico.ready(). */
+    params: function () { var o = {}; for (var k in params) o[k] = params[k]; return o; },
+    /**
+     * Replace the deep-link state (strings; null/"" removes a key). The shell writes it to
+     * the page URL, so "Copy link" and reloads come back to this view.
+     */
+    setParams: function (next) {
+      var clean = {};
+      for (var k in next) {
+        if (next[k] !== null && next[k] !== undefined && next[k] !== "") clean[String(k)] = String(next[k]);
+      }
+      params = clean;
+      if (port) port.postMessage({ type: "portico:params", params: clean });
+    },
+    /** Run fn once the shell has connected (theme and params are known). */
+    ready: function (fn) { if (port) fn(); else readyListeners.push(fn); },
     /** A design token for the current theme, e.g. portico.token("fg-muted"). */
     token: function (name) { return getComputedStyle(document.documentElement).getPropertyValue("--" + name).trim(); },
   };
