@@ -37,3 +37,9 @@ Both libraries load with a plain classic `<script src="...">` tag — neither re
 ## portico-space-<version>.js
 
 The Spaces client library (ours, not vendored). `/vendor` is served `immutable` for a year, so **any change to it ships under a new file name** (bump the version) and the `portico__publish_space` description and README point at the new name; an edited file under the old name stays cached in browsers.
+
+## Spaces look
+
+- `portico-space-1.1.0.css`: Portico tokens + component classes (`.card`, `.btn`, `.stat`, `table.table`, …), light/dark via `data-theme` set by `portico-space-1.1.0.js`. `inter-latin-wght-4.0.woff2` is its font (from @fontsource-variable/inter 5.2.8).
+- `tailwindcss-browser-4.3.4.js`: `@tailwindcss/browser` 4.3.4 `dist/index.global.js` as published on npm (sha256 e54f393a…b012aa, no eval). `portico-tailwind-1.0.0.js` loads it with Portico's theme (`bg-surface`, `text-fg-muted`, `rounded-card`, `dark:`).
+- All immutable: change = new file name.

@@ -15,6 +15,8 @@ export function App(): JSX.Element {
     <BrowserRouter>
       <SessionProvider>
         <Routes>
+          {/* A Space is full screen: its own slim bar, no portal sidebar. */}
+          <Route path="s/:slug" element={<SpaceView />} />
           <Route element={<Layout />}>
             <Route index element={<Home />} />
             <Route path="apps" element={<Apps />} />
@@ -22,7 +24,6 @@ export function App(): JSX.Element {
             <Route path="agents" element={<Agents />} />
             <Route path="activity" element={<ActivityPage />} />
             <Route path="spaces" element={<Spaces />} />
-            <Route path="s/:slug" element={<SpaceView />} />
             <Route path="*" element={<Navigate to="/" replace />} />
           </Route>
         </Routes>

@@ -39,6 +39,7 @@ A unified **MCP gateway** + **HTML artifact host**. One token, every service.
   confirmed when needed, and that the version hasn't changed, before running it through
   the same path as `/mcp` (logged in Activity as `space:<slug>`). Every member can see
   every Space; only the owner can update or delete one.
+  **Look:** Spaces use `/vendor/portico-space-1.1.0.css` (Portico's tokens and component classes) and, optionally, `/vendor/portico-tailwind-1.0.0.js` (Tailwind 4.3.4 in the browser with Portico's theme: `bg-surface`, `text-fg-muted`, `rounded-card`, `dark:`). Light/dark follows the viewer's Portico theme, live. A Space opens **full screen** with a slim bar (Spaces › title · Running as you · heart · Copy link · Permissions · Menu). The first open (and every new version) shows one approval card; **Approve stays disabled until every app it needs is connected** (Connect opens a new tab; the card refreshes on return). **Deep links:** `portico.params()` / `portico.setParams({...})` keep the Space's state in the URL hash (≤ 2 KB, strings), so Copy link and reloads come back to the same view.
 
 ## Quick start
 

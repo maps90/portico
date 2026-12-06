@@ -24,6 +24,7 @@ export interface AppSummary {
   category: string;
   kind: "proxied" | "builtin";
   auth: "oauth" | "portico-jwt" | "static";
+  restricted: boolean;
   state: ConnectionState;
   connectUrl?: string;
   missingScopes?: string[];

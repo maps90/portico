@@ -51,7 +51,8 @@ export function artifactCsp(origin: string): string {
     `script-src 'unsafe-inline' 'self' ${origin}`,
     `style-src 'unsafe-inline' 'self' ${origin}`,
     "img-src data: blob:",
-    "font-src data:",
+    // Our own fonts (the Spaces stylesheet's Inter); still nothing from anywhere else.
+    `font-src data: 'self' ${origin}`,
     "connect-src 'none'",
     // Sandboxed by its own policy as well as by the shell's iframe attribute, so a
     // browser that never sends Sec-Fetch-Dest (the top-level redirect's signal) still

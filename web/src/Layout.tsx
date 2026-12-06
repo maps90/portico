@@ -121,12 +121,7 @@ export function Layout(): JSX.Element {
         </div>
       ) : null}
 
-      <main
-        className={`mx-auto w-full px-4 pb-16 pt-6 md:px-8 md:pt-10 ${
-          // A Space is an app: give it the whole width.
-          location.pathname.startsWith("/s/") ? "max-w-none pb-6 md:pt-6" : "max-w-5xl"
-        }`}
-      >
+      <main className="mx-auto w-full max-w-5xl px-4 pb-16 pt-6 md:px-8 md:pt-10">
         {notice ? (
           <Banner kind={notice.kind} message={notice.message} onDismiss={() => setNotice(null)} />
         ) : null}

@@ -39,11 +39,21 @@ const SPACE_GUIDE =
   "It runs AS THE PERSON VIEWING IT: each viewer approves the declared tools once (reads " +
   "'Always allow' by default, writes 'Ask first'), then the page can call them with their " +
   "own connections. In the page:\n" +
-  '  <script src="/vendor/portico-space-1.0.0.js"></script>\n' +
+  '  <link rel="stylesheet" href="/vendor/portico-space-1.1.0.css">\n' +
+  '  <script src="/vendor/portico-space-1.1.0.js"></script>\n' +
   "  const res = await portico.call(\"jira__search\", { jql: \"project = SRE\" }); // the tool's MCP result\n" +
   "  const data = await portico.json(\"grafana__list_datasources\");          // first text block, JSON-parsed\n" +
   "portico.call rejects with an Error whose .code is e.g. 'not_connected' text, 'denied' (viewer said no), " +
-  "'space_changed' (reload). Only tools listed in `tools` can be called. The page cannot reach the " +
+  "'space_changed' (reload). Only tools listed in `tools` can be called.\n" +
+  "LOOK: make it look like Portico. Use the stylesheet's classes, not your own palette: " +
+  ".card, .grid-2/.grid-3/.grid-4, .row/.stack/.spread, .stat (.label/.value/.delta), " +
+  ".btn (.btn-primary/.btn-outline/.btn-quiet/.btn-sm), .badge (.badge-ok/.badge-warn/.badge-danger), " +
+  ".notice, .tabs, table.table (td.num for numbers), .skeleton while loading, .muted/.subtle. " +
+  "Light/dark follows the viewer: use CSS variables (var(--fg), var(--surface), var(--accent)…) for any " +
+  "custom colour, portico.colors() for chart series, and portico.onTheme(fn) to re-render charts. " +
+  "Prefer Tailwind? Also load <script src=\"/vendor/portico-tailwind-1.0.0.js\"></script> and use Portico's " +
+  "Tailwind classes (bg-surface, text-fg-muted, border-line, rounded-card, bg-accent, dark:…). " +
+  "Interactivity is welcome (filters, tabs, drill-downs, refresh buttons). The page cannot reach the " +
   "network any other way: no fetch, no CDN; charts via /vendor/echarts-5.6.0.min.js and " +
   "/vendor/mermaid-11.4.1.min.js, as for publish_html. Keep it one self-contained HTML document.";
 

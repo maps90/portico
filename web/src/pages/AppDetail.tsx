@@ -71,7 +71,7 @@ export function AppDetailPage(): JSX.Element {
             <h1 className="text-xl font-semibold tracking-tight">{app.displayName}</h1>
             <p className="mt-0.5 text-fg-muted">{app.description}</p>
             <div className="mt-2 flex flex-wrap items-center gap-2 text-xs text-fg-subtle">
-              <StatePill state={app.state} id={app.id} />
+              <StatePill state={app.state} id={app.id} restricted={app.restricted} />
               <span>{app.category}</span>
               <span>·</span>
               <span>{app.kind === "builtin" ? "served by Portico" : "proxied MCP"}</span>
@@ -118,9 +118,11 @@ export function AppDetailPage(): JSX.Element {
           <p className="mt-4 text-[13px] text-fg-muted">
             {app.state === "unavailable"
               ? "Built in, but not configured on this Portico yet."
-              : app.auth === "portico-jwt"
-                ? `Every Okadoc member has this, no Connect needed. It runs as you: ${app.displayName} sees your own account and permissions.`
-                : `Every Okadoc member has this, no Connect needed. It uses one shared read-only account.`}
+              : app.restricted
+                ? `No Connect needed, but only people on this app's allowlist can use it (you are on it). It uses one shared read-only account, so treat what it returns as sensitive.`
+                : app.auth === "portico-jwt"
+                  ? `Every Okadoc member has this, no Connect needed. It runs as you: ${app.displayName} sees your own account and permissions.`
+                  : `Every Okadoc member has this, no Connect needed. It uses one shared read-only account.`}
           </p>
         ) : null}
         {missing.length ? (
